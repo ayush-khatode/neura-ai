@@ -1,0 +1,8 @@
+order_id,region,channel,status,amount_inr,internal_note
+B01,South,Web,paid,16000,sample-07
+B02,West,Store,paid,8000,sample-08
+B03,North,Web,paid,5000,sample-09
+B04,South,Store,paid,4000,sample-10
+B05,North,Store,paid,3000,sample-11
+B06,North,Web,refunded,25000,sample-12
+B07,West,Web,pending,4500,sample-13
