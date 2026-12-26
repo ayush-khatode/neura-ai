@@ -15,12 +15,12 @@ describe('updater semver and GitHub releases checker', () => {
   it('detects when a newer GitHub release is available without downloading binaries', async () => {
     const mockFetch = vi.fn(async (input: string | URL) => {
       expect(String(input)).toBe(
-        'https://api.github.com/repos/ayushonwork15-sys/neura/releases/latest',
+        'https://api.github.com/repos/ayush-khatode/neura-ai/releases/latest',
       )
       return new Response(
         JSON.stringify({
           tag_name: 'v0.3.0',
-          html_url: 'https://github.com/ayushonwork15-sys/neura/releases/tag/v0.3.0',
+          html_url: 'https://github.com/ayush-khatode/neura-ai/releases/tag/v0.3.0',
           body: 'Added connectors hub and cross-platform adapters.',
         }),
         { status: 200 },
@@ -36,7 +36,7 @@ describe('updater semver and GitHub releases checker', () => {
     expect(result.currentVersion).toBe('0.1.0')
     expect(result.latestVersion).toBe('0.3.0')
     expect(result.releaseUrl).toBe(
-      'https://github.com/ayushonwork15-sys/neura/releases/tag/v0.3.0',
+      'https://github.com/ayush-khatode/neura-ai/releases/tag/v0.3.0',
     )
     expect(result.releaseNotes).toContain('connectors hub')
     expect(result.error).toBeUndefined()
@@ -48,7 +48,7 @@ describe('updater semver and GitHub releases checker', () => {
       return new Response(
         JSON.stringify({
           tag_name: 'v0.2.0',
-          html_url: 'https://github.com/ayushonwork15-sys/neura/releases/tag/v0.2.0',
+          html_url: 'https://github.com/ayush-khatode/neura-ai/releases/tag/v0.2.0',
         }),
         { status: 200 },
       )
@@ -74,7 +74,7 @@ describe('updater semver and GitHub releases checker', () => {
 
     expect(result.updateAvailable).toBe(false)
     expect(result.latestVersion).toBeNull()
-    expect(result.releaseUrl).toBe('https://github.com/ayushonwork15-sys/neura/releases')
+    expect(result.releaseUrl).toBe('https://github.com/ayush-khatode/neura-ai/releases')
     expect(result.error).toMatch(/no published releases/i)
   })
 

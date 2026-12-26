@@ -432,7 +432,7 @@ export function ConnectorsPanel({
         currentVersion: currentVersion ?? '0.1.0',
         latestVersion: null,
         updateAvailable: false,
-        releaseUrl: 'https://github.com',
+        releaseUrl: 'https://github.com/ayush-khatode/neura-ai/releases',
         checkedAt: Date.now(),
         error: msg,
       })

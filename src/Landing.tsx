@@ -19,10 +19,10 @@ import {
 } from 'lucide-react'
 import './landing.css'
 
-const GITHUB_URL = 'https://github.com/ayushonwork15-sys/neura'
+const GITHUB_URL = 'https://github.com/ayush-khatode/neura-ai'
 const BUILDBREAK_URL = 'https://buildbreak.sh'
 const INSTALL_CMD =
-  'git clone https://github.com/ayushonwork15-sys/neura && cd neura && npm ci && npm run desktop'
+  'git clone https://github.com/ayush-khatode/neura-ai && cd neura-ai && npm ci && npm run desktop'
 
 const GOOGLE_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap'

@@ -44,28 +44,28 @@ describe('ConnectorRegistry', () => {
             total_count: 1,
             items: [
               {
-                full_name: 'ayushonwork15-sys/neura',
+                full_name: 'ayush-khatode/neura-ai',
                 description: 'Open-source desktop copilot',
                 stargazers_count: 420,
                 language: 'TypeScript',
-                html_url: 'https://github.com/ayushonwork15-sys/neura',
+                html_url: 'https://github.com/ayush-khatode/neura-ai',
               },
             ],
           }),
           { status: 200 },
         )
       }
-      if (url === 'https://api.github.com/repos/ayushonwork15-sys/neura') {
+      if (url === 'https://api.github.com/repos/ayush-khatode/neura-ai') {
         return new Response(
           JSON.stringify({
-            full_name: 'ayushonwork15-sys/neura',
+            full_name: 'ayush-khatode/neura-ai',
             description: 'Open-source desktop copilot',
             stargazers_count: 420,
             forks_count: 35,
             open_issues_count: 4,
             language: 'TypeScript',
             default_branch: 'main',
-            html_url: 'https://github.com/ayushonwork15-sys/neura',
+            html_url: 'https://github.com/ayush-khatode/neura-ai',
           }),
           { status: 200 },
         )
@@ -84,7 +84,7 @@ describe('ConnectorRegistry', () => {
       params: { query: 'neura desktop' },
     })
     expect(searchRes.ok).toBe(true)
-    expect(searchRes.summary).toContain('ayushonwork15-sys/neura')
+    expect(searchRes.summary).toContain('ayush-khatode/neura-ai')
     expect(searchRes.summary).toContain('420')
     expect(mockFetch).toHaveBeenCalledWith(
       'https://api.github.com/search/repositories?q=neura%20desktop&per_page=5',
@@ -94,7 +94,7 @@ describe('ConnectorRegistry', () => {
     const repoRes = await registry.run({
       id: 'github',
       action: 'get_repo_info',
-      params: { repo: 'ayushonwork15-sys/neura' },
+      params: { repo: 'ayush-khatode/neura-ai' },
     })
     expect(repoRes.ok).toBe(true)
     expect(repoRes.summary).toContain('forks 35')

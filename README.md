@@ -139,9 +139,13 @@ flowchart LR
 
 ## Documentation & License
 
+- **Repository:** https://github.com/ayush-khatode/neura-ai
+- **Author:** https://github.com/ayush-khatode
+- [BUILDBREAK.md](./BUILDBREAK.md) — Build Break partner & sponsor integration breakdown
+- [hackathon.md](./hackathon.md) — Build Break evidence-based build log
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, hybrid routing, and security boundaries
 - [PROGRESS.md](./PROGRESS.md) — Day-by-day implementation checklist, verification results, and startup commands
-- [hackathon.md](./hackathon.md) — Build Break evidence-based build log
+- [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) — Timed 3-minute Build Break live demonstration script
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — Local development and pull request guidelines
 - [SECURITY.md](./SECURITY.md) — Security model and vulnerability reporting
 - [LICENSE](./LICENSE) — MIT License

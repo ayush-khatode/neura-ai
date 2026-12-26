@@ -3075,7 +3075,7 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
         currentVersion: '0.1.0',
         latestVersion: '0.1.0',
         updateAvailable: false,
-        releaseUrl: 'https://github.com/ayushonwork15-sys/neura/releases',
+        releaseUrl: 'https://github.com/ayush-khatode/neura-ai/releases',
         checkedAt: Date.now(),
       }
       return result

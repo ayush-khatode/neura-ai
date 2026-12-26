@@ -10,7 +10,7 @@ export type UpdateCheckOptions = {
   timeoutMs?: number
 }
 
-const DEFAULT_REPO = 'ayushonwork15-sys/neura'
+const DEFAULT_REPO = 'ayush-khatode/neura-ai'
 const DEFAULT_TIMEOUT_MS = 10_000
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const SEMVER_PATTERN = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/

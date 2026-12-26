@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Open-source screen-aware desktop AI agent and hosted sales workspace that records demonstrations into replayable workflows, analyzes screens, routes voice commands with human-in-the-loop approvals, and syncs backups and community workflows via Convex.
 - **Live app:** not deployed
-- **Repo:** https://github.com/ayushonwork15-sys/neura
+- **Repo:** https://github.com/ayush-khatode/neura-ai
 - **Frontend:** not deployed
 - **Convex deployment:** https://hip-ibis-577.ap-southeast-2.convex.cloud
 - **Components:** none
