@@ -151,4 +151,3 @@ flowchart LR
 - [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) — 3-minute live demo walkthrough
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — Local dev setup and PR checklist
 - [SECURITY.md](./SECURITY.md) — Security model and reporting
-- [LICENSE](./LICENSE) — MIT License
