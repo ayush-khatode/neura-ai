@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-desktop/
 .env
 .env.*
 !.env.example
@@ -14,3 +15,9 @@ test-results/
 playwright-report/
 *.wav
 *.aiff
+.desktop/
+desktop/mac/neura-window
+*.tsbuildinfo
+
+release/
+desktop/mac/neura-clean-share

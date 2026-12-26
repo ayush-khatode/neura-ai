@@ -7,7 +7,7 @@ export default defineConfig({
   webServer: process.env.E2E_URL
     ? undefined
     : {
-        command: 'npm run dev -- --host 127.0.0.1 --port 5197 --strictPort',
+        command: 'npm run dev -- --host 127.0.0.1 --port 5197 --strictPort --bypass-lock',
         url: baseURL,
         reuseExistingServer: true,
       },

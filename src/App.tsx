@@ -8,6 +8,7 @@ import {
   CircleDot,
   CircleHelp,
   Cloud,
+  Compass,
   Database,
   Eraser,
   LayoutGrid,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../convex/_generated/api'
+import Landing from './Landing'
 import { MAX_NAME_LENGTH, validateName, type Step } from './recipe'
 import { type Dataset, reportFor } from './report'
 import { Sales } from './Sales'
@@ -104,6 +106,10 @@ function Orb() {
 }
 
 export default function App() {
+  const [showLanding, setShowLanding] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return new URLSearchParams(window.location.search).get('view') === 'landing'
+  })
   const [token, setToken] = useState(sessionToken)
   const saved = useQuery(api.workflows.get, { token })
   const save = useMutation(api.workflows.save)
@@ -194,6 +200,22 @@ export default function App() {
       setBusy(false)
     }
   }
+  function openLanding() {
+    setShowLanding(true)
+    window.scrollTo({ top: 0 })
+  }
+  function openWorkspace() {
+    setShowLanding(false)
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('view') === 'landing') {
+      url.searchParams.delete('view')
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+    }
+    window.scrollTo({ top: 0 })
+  }
+  if (showLanding) {
+    return <Landing onOpenWorkspace={openWorkspace} />
+  }
   const teachButton = (
     <button className="primary wide" onClick={start}>
       <CircleDot />
@@ -216,6 +238,10 @@ export default function App() {
             <button onClick={() => setDialog('saved')}>
               <Bookmark />
               Saved workflow{saved && <i className="saved-dot" aria-hidden="true" />}
+            </button>
+            <button className="neura-nav-overview-btn" onClick={openLanding}>
+              <Compass />
+              NEURA Overview
             </button>
           </nav>
           <div className="tools">

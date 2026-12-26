@@ -1,0 +1,6 @@
+# Revised three-day sprint
+
+- Day 1 completed foundation work for sales teaching, versioned saves, scope isolation and transcription. Keep sales as an example. Use the remaining time for a standalone Mac panel, scoped tool contract and stop control.
+- Day 2 targets a complete observation, planning, action and verification cycle. Test a fresh browser task, approved file organization in a disposable folder, and explanation of a synthetic screen. Exercise mic denial, focus loss, provider failure, injection and cancellation. Require separate consent before any cloud image transfer.
+- Day 3 prioritizes signed-out demo checks, local setup, three repeated demonstrations and documented limitations. Spend spare time on teaching, correction, annotations and an additional app handoff, in that order. Do not count a provider or Mac integration as proven until exercised.
+- After the sprint, expand editable parameterized demonstrations, reusable memory, cross-application handoff, optional continuous conversation and local inference performance. Sign and notarize the app, review permissions and add Windows and Linux adapters. Keep accounts, external sends and unrestricted navigation out until appropriate safeguards are tested.

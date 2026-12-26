@@ -1,0 +1,47 @@
+appId: com.neura.desktop
+productName: NEURA
+copyright: Copyright © 2026 NEURA Contributors (MIT License)
+asar: true
+directories:
+  output: release
+files:
+  - dist-desktop/**/*
+  - package.json
+  - LICENSE
+extraResources:
+  - from: runtime/local_engine.py
+    to: runtime/local_engine.py
+mac:
+  minimumSystemVersion: "14.0"
+  extraResources:
+    - from: desktop/mac/neura-window
+      to: mac/neura-window
+    - from: desktop/mac/neura-clean-share
+      to: mac/neura-clean-share
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  extendInfo:
+    NSScreenCaptureUsageDescription: NEURA captures your selected screen in memory only when you click Analyze My Screen or start Live Screen.
+    NSMicrophoneUsageDescription: NEURA records push-to-talk voice commands only while you hold or click the Speak button.
+    NSAppleEventsUsageDescription: NEURA uses Apple Events to launch approved apps, switch browser tabs, and write screen summaries to Notes or TextEdit.
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

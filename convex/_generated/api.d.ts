@@ -9,6 +9,8 @@
  */
 
 import type * as crons from "../crons.js";
+import type * as neura from "../neura.js";
+import type * as vision from "../vision.js";
 import type * as voice from "../voice.js";
 import type * as voiceQuota from "../voiceQuota.js";
 import type * as workflows from "../workflows.js";
@@ -21,6 +23,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   crons: typeof crons;
+  neura: typeof neura;
+  vision: typeof vision;
   voice: typeof voice;
   voiceQuota: typeof voiceQuota;
   workflows: typeof workflows;
