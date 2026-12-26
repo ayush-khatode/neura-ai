@@ -46,8 +46,6 @@ export async function browserUrlAllowed(input:string) {
 
 const securityPolicy = "default-src 'none'; script-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; form-action 'self'"
 
-// Serve only public, static resources. Do not forward cookies, browser headers,
-// redirects, credentials or POST bodies. The browser itself has no network fallback.
 async function fetchPublic(target:Target,url:URL,resource:string) {
   return new Promise<{body:Buffer,contentType:string}>((resolve,reject)=>{
     const req = request({

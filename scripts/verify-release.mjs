@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * NEURA Automated Release & Build Break Pre-Flight Verifier
- *
- * Zero-dependency Node ESM script that validates:
- *   1. Required Open-Source & Build Break documentation files
- *   2. Real application screenshots (> 10 KB PNGs in docs/ and public/)
- *   3. Built web & Electron desktop bundles
- *   4. Native macOS Swift binaries + `neura-clean-share --check` JSON health
- *   5. Secret & PII hygiene across tracked/unignored files + hackathon.md
- *
- * Exits 0 only if every check passes.
- */
 
 import fs from 'node:fs'
 import path from 'node:path'

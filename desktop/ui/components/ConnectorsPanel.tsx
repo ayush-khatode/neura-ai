@@ -446,7 +446,6 @@ export function ConnectorsPanel({
 
   return (
     <div className="stack-md" data-testid="connectors-hub-panel">
-      {/* 1. Workspace Sync Sign-In (Multi-Device Convex Pairing) */}
       <section className="glass-panel panel-pad stack-sm" data-testid="workspace-auth-card">
         <div className="row-between wrap gap-sm">
           <div className="row gap-sm wrap">
@@ -651,7 +650,6 @@ export function ConnectorsPanel({
                   </div>
                 )}
 
-                {/* Action Selector (if connector exposes multiple actions) */}
                 {c.actions.length > 1 && (
                   <div className="row gap-xs wrap">
                     {c.actions.map((act) => (
@@ -747,7 +745,6 @@ export function ConnectorsPanel({
         </div>
       </section>
 
-      {/* 3. Cross-Platform Driver Status & 4. Release & Update Checker */}
       <div
         style={{
           display: 'grid',

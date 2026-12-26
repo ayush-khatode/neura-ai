@@ -133,8 +133,6 @@ struct Selection {
     }
 
     func resolve(_ choices: [Selection]) throws -> AXUIElement {
-        // AX has no public window-number mapping. Accept only unambiguous
-        // same-process, same-title, same-bounds matches in both APIs.
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.35)
         let matches = choices.filter { $0.pid == pid && sameFrame($0.window.frame, window.frame) && $0.title == title }
@@ -186,8 +184,6 @@ struct Snapshot {
         }
         let label = labels.first { !$0.isEmpty } ?? ""
         let field = ["AXTextArea", "AXTextField", "AXComboBox"].contains(role)
-        // Never send editable values or screenshots containing writable fields.
-        // Web views have their own DOM driver with stronger field checks.
         if field || ["AXWebArea", "AXUnknown", "AXHTMLContent"].contains(role) { canCapture = false }
         if role == "AXWebArea" { throw Failure("Use the browser driver for web content.") }
 

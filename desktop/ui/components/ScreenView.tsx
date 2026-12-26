@@ -292,7 +292,6 @@ export function ScreenView({
         </div>
       </div>
 
-      {/* Smart Live Vision Watch (Diff-Filtered) & Context Timeline */}
       <section className="glass-panel panel-pad stack-sm" data-testid="screen-live-watch-bar">
         <div className="row-between wrap gap-sm">
           <div className="row gap-sm wrap">
@@ -488,7 +487,6 @@ export function ScreenView({
         )}
       </section>
 
-      {/* Main Split: Live Captured Viewport + Structured Observations */}
       <div className="screen-split">
         <section className="glass-panel panel-pad stack-md">
           <div className="row-between">

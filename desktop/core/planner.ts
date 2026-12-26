@@ -278,8 +278,6 @@ function detectUnsafeGoal(text: string): string | null {
   return null
 }
 
-// --- Pure Safe Arithmetic Parser (no eval, no Function) ---
-
 type MathToken =
   | { type: 'number'; value: number }
   | { type: 'op'; value: '+' | '-' | '*' | '/' }
@@ -358,11 +356,6 @@ function tokenizeMath(normalized: string): MathToken[] | null {
   return tokens.length > 0 ? tokens : null
 }
 
-/**
- * Safely evaluates basic arithmetic (+, -, *, /, parentheses, and natural-language
- * equivalents like "multiplied by", "times", "plus", "minus", "divided by").
- * Pure recursive-descent parser — never uses eval or Function.
- */
 export function evaluateSafeArithmetic(expression: string): number | null {
   const normalized = normalizeMathExpression(expression)
   const tokens = tokenizeMath(normalized)
@@ -498,8 +491,6 @@ function formatMathForTyping(expression: string): { typed: string; display: stri
   }
 }
 
-// --- Workflow Matching ---
-
 function extractSignificantTokens(text: string): string[] {
   return text
     .toLowerCase()
@@ -584,8 +575,6 @@ function matchSavedWorkflow(
 
   return { workflow: wf, extractedVariables }
 }
-
-// --- Deterministic Intent Parsers ---
 
 function tryExtractCalculatorGoal(
   goal: string,
@@ -847,8 +836,6 @@ function isFolderOrganizeGoal(goal: string, surface?: Surface): boolean {
   return surface === 'folder' && /\b(?:organize|sort|tidy|categorize)\b/i.test(goal)
 }
 
-// --- LLM Planning (Gemini / Local Ollama) ---
-
 function combineSignal(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
   const timeoutSignal = AbortSignal.timeout(timeoutMs)
   return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
@@ -1033,8 +1020,6 @@ async function generatePlanWithOllama(input: PlanGenerationInput): Promise<Execu
 
   return parseAndBuildLlmPlan(chatInfo.data.message.content, input, 'Ollama', `ollama:${model}`)
 }
-
-// --- Public Entry Point ---
 
 function extractAppliedMemories(memories: string[] | undefined): string[] | undefined {
   if (!memories || memories.length === 0) return undefined

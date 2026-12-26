@@ -21,8 +21,6 @@ import type {
 } from './types'
 import { replayWorkflow } from './workflowEngine'
 
-// --- Safety & Policy Constants ---
-
 const UNSAFE_SHELL_PATTERNS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
   { pattern: /\brm\s+-[a-z]*[rf][a-z]*/i, reason: 'destructive file deletion command' },
   { pattern: /\bsudo\b/i, reason: 'privileged sudo execution' },
@@ -136,8 +134,6 @@ const WORKFLOW_STOP_WORDS = new Set([
   'and',
 ])
 
-// --- Typed Domain Errors ---
-
 export class SafetyPolicyError extends Error {
   constructor(message: string) {
     super(message)
@@ -158,8 +154,6 @@ export class TargetDriftError extends Error {
     this.name = 'TargetDriftError'
   }
 }
-
-// --- Shared Pure Helpers ---
 
 function createId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
@@ -329,10 +323,6 @@ function inferEngine(surface: Surface, usedAppExecutor = false): HybridEngineKin
   return 'mac-ax'
 }
 
-// ============================================================================
-// 1. Memory Agent
-// ============================================================================
-
 export type MemoryRecallResult = {
   relevantMemories: MemoryItem[]
   memorySnippets: string[]
@@ -479,10 +469,6 @@ export class MemoryAgent {
     return { workflow: wf, extractedVariables }
   }
 }
-
-// ============================================================================
-// 2. Vision Agent
-// ============================================================================
 
 export type VisionObservationResult = {
   observation: Observation
@@ -710,10 +696,6 @@ export class VisionAgent {
     }
   }
 }
-
-// ============================================================================
-// 3. Planner Agent
-// ============================================================================
 
 type ParsedBrowserClause =
   | { actionKind: 'type'; text: string; targetLabel?: string }
@@ -1019,9 +1001,6 @@ export class PlannerAgent {
       signal: options.signal,
     })
 
-    // When using the direct planner on a browser surface, ground generic browser_action
-    // or compound/targeted "type ... into ... and click ..." plans into concrete
-    // control-targeted browser steps based on the live observation.
     const isGenericOrUntargetedBrowserPlan =
       options.provider === 'direct' &&
       basePlan.mode === 'browser' &&
@@ -1235,10 +1214,6 @@ export class PlannerAgent {
   }
 }
 
-// ============================================================================
-// 4. Browser Agent
-// ============================================================================
-
 export type BrowserActionResult = {
   action: Action
   result: string
@@ -1380,10 +1355,6 @@ export class BrowserAgent {
     }
   }
 }
-
-// ============================================================================
-// 5. Desktop Agent
-// ============================================================================
 
 export type DesktopActionResult = {
   result: string
@@ -1579,10 +1550,6 @@ export class DesktopAgent {
   }
 }
 
-// ============================================================================
-// 6. Verification Agent
-// ============================================================================
-
 export type VerificationResult = {
   verified: boolean
   reason: string
@@ -1767,10 +1734,6 @@ export class VerificationAgent {
     }
   }
 }
-
-// ============================================================================
-// Multi-Agent Orchestrator Loop
-// ============================================================================
 
 export type MultiAgentTaskOptions = {
   goal: string

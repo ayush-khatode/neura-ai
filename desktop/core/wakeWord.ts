@@ -15,9 +15,6 @@ export type VadOptions = {
 const NEURA_VARIANTS = '(?:neura|nura|neural|nora|newra|nyura)'
 const WAKE_PREFIX = '(?:hey|ok|okay|hi)'
 
-// Matches:
-// 1. "<Hey|OK|Okay|Hi> <NEURA or fuzzy variant>" at start or mid-sentence
-// 2. "<NEURA or fuzzy variant>," / ":" / "!" at start or mid-sentence
 const WAKE_PATTERN = new RegExp(
   `(?:^|[^\\p{L}\\p{N}_])((?:${WAKE_PREFIX}[\\s,]+${NEURA_VARIANTS}\\b)|(?:${NEURA_VARIANTS}[,:!]))`,
   'iu',

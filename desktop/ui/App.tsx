@@ -1818,8 +1818,6 @@ export default function App() {
   }
 
   async function handleApprove() {
-    // If a plan is staged (awaiting approval before execution) with no active IPC pause yet,
-    // clicking "Approve Step" approves the staged plan and executes it immediately.
     if (!pendingApproval && !busy && activePlan) {
       const approvedPlan: ExecutionPlan = {
         ...activePlan,
@@ -2530,7 +2528,6 @@ export default function App() {
         </aside>
 
         <main className="main-content">
-          {/* 1. DASHBOARD VIEW — Clean Freefall Split Companion Layout */}
           {tab === 'dashboard' && (
             <div className="view-stack" data-testid="dashboard-view">
               <div className="freefall-split-grid">
@@ -2540,7 +2537,6 @@ export default function App() {
                     className="glass-panel hero-panel--minimal"
                     style={{ gap: 20, padding: '26px 28px' }}
                   >
-                    {/* Hero Top Row: Iridescent Orb + Refined Sentence-Case Headline */}
                     <div className="hero-top-row" style={{ gap: 18, alignItems: 'center' }}>
                       <AiOrb
                         state={orbState}
@@ -2621,7 +2617,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Generous Command Composer: Full-Width Input + Speak + Primary Action */}
                     <form
                       className="command-bar"
                       style={{
@@ -2879,7 +2874,6 @@ export default function App() {
                     </section>
                   )}
 
-                  {/* Real-Time Live Screen Video Feed (stays running until Stop Live Video) */}
                   {liveScreen.active && (
                     <section className="glass-panel panel-pad stack-xs" data-testid="dashboard-live-video">
                       <div className="row-between gap-xs">
@@ -2908,7 +2902,6 @@ export default function App() {
                     </section>
                   )}
 
-                  {/* Live AI Vision Analysis Card — AI explanation FIRST, screenshot beside/below */}
                   {analyzingScreen && !screenAnalysis && (
                     <section className="glass-panel panel-pad stack-sm">
                       <div className="row gap-xs">
@@ -2943,7 +2936,6 @@ export default function App() {
                         </button>
                       </div>
 
-                      {/* Prominent AI Explanation FIRST so user immediately sees what NEURA understood */}
                       <div className="stack-sm">
                         <div className="obs-card">
                           <span className="obs-label">What NEURA Sees</span>
@@ -3157,7 +3149,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Live Captured Events Stream + Convert to Reusable Workflow */}
                 <div className="teach-stream-row">
                   <div className="teach-events-strip">
                     {recordedEvents.length === 0 ? (

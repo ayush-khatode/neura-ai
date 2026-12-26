@@ -191,7 +191,6 @@ export function AiOrb({
           {/* Soft outer ambient halo */}
           <circle cx="60" cy="60" r="56" fill={`url(#${haloId})`} />
 
-          {/* Outer precision tilted orbital filament + primary satellite */}
           <g className="ai-orb-ring-outer">
             <ellipse
               cx="60"
@@ -220,7 +219,6 @@ export function AiOrb({
             </g>
           </g>
 
-          {/* Inner counter-rotating tilted orbital filament + secondary satellite */}
           <g className="ai-orb-ring-inner">
             <ellipse
               cx="60"

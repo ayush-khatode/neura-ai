@@ -60,8 +60,6 @@ describe('NEURA End-to-End: Teach Once, Automate Forever + Autonomous Loop', () 
     const replayBrowser = await openBrowser(compiled.targetUrl ?? '', { headless: true })
     browsers.push(replayBrowser)
 
-    // Remove the trailing click on Compare top three if fewer than 3 bluetooth keyboards exist,
-    // or use ("mechanical", "6500") which matches 5 keyboards and enables Compare top three!
     const events: WorkflowRunEvent[] = []
     let approvals = 0
 

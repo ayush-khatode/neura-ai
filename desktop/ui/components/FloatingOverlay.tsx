@@ -498,7 +498,6 @@ export function FloatingOverlay({
         </button>
       </div>
 
-      {/* Scrollable Live Body: Approval, Vision Summary, Active Plan & Trace */}
       <div className="overlay-scroll-body">
         {/* Inline Approval Card */}
         {pendingApproval && (

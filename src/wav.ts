@@ -2,8 +2,6 @@ export const sampleRate = 16_000
 export const clipSeconds = 5
 const headerSize = 44
 
-// Keep a single accepted wire format. The server compares every header byte,
-// including the sizes, so extra chunks and misleading duration fields fail.
 function header(dataBytes: number) {
   const bytes = new Uint8Array(headerSize)
   const view = new DataView(bytes.buffer)

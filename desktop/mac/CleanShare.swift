@@ -663,8 +663,6 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         let initW = initialDescriptor?.width ?? 1920
         let initH = initialDescriptor?.height ?? 1080
 
-        // Show window with neutral placeholder BEFORE enumerating SCShareableContent
-        // so neura-clean-share is guaranteed to be registered as an on-screen app/window for exclusion!
         let (outWindow, canvas) = ensureOutputWindow(displayWidth: initW, displayHeight: initH)
         canvas.flushVideoLayer()
         canvas.showPlaceholder(
@@ -761,10 +759,6 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         }
         let externalMatched = externalAppMatched || externalWindowMatched
 
-        // Fail-safe verification:
-        // 1. Self MUST be excluded to guarantee zero infinite mirror.
-        // 2. If excludePids were provided and NEURA has visible on-screen windows,
-        //    we must have matched at least one NEURA app or window.
         let neuraHasVisibleWindows = hasVisibleOnScreenWindow(forPids: externalPids)
         let filterVerified: Bool
         if !selfProtected {
@@ -795,8 +789,6 @@ final class CleanShareController: NSObject, NSWindowDelegate {
             return
         }
 
-        // Prefer application-level exclusion (excludes all current and future windows of NEURA & self).
-        // If selfApp was not present in content.applications, explicitly exclude all matched windows including outputWindowNumber.
         let filter: SCContentFilter
         if selfAppExcluded {
             filter = SCContentFilter(

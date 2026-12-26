@@ -1,10 +1,12 @@
 # Contributing to NEURA
 
-Thank you for contributing to NEURA!
+Pull requests, bug reports, and workflow templates are welcome.
 
-## Development Setup
+## Local Setup
 
 ```sh
+git clone https://github.com/ayush-khatode/neura-ai
+cd neura-ai
 npm ci
 npm run build
 npm run build:desktop
@@ -12,15 +14,15 @@ npm test
 npm run test:py
 ```
 
-## Project Conventions
+## Ground Rules
 
-- **TypeScript strict mode**: Keep `npm run build` (`tsc --noEmit`) at zero errors.
-- **Security first**: Never expose API keys to the renderer process, never execute AI-generated shell commands, never record or store password/OTP/secret fields, and validate every IPC or imported workflow payload with Zod.
-- **Convex conventions**: Follow `node_modules/convex/docs/what-to-use-when.md` — explicit table names on `ctx.db.*`, bounded `.take(n)` queries, `v.*` validators, and session/user isolation.
-- **Testing**: Add Vitest unit/integration tests for new core/driver/UI features and `unittest` cases for changes under `runtime/`.
+- **Keep TypeScript strict:** `npm run build` (`tsc --noEmit`) should pass with zero errors.
+- **Keep secrets out of the renderer:** Never pass API keys to renderer code, never run model-generated shell commands, never record password/OTP/secret fields, and validate IPC and imported JSON payloads with Zod.
+- **Follow Convex conventions:** Check `node_modules/convex/docs/what-to-use-when.md` before editing `convex/` — use explicit table names, bounded `.take(n)` queries, `v.*` validators, and session isolation.
+- **Add tests for behavior changes:** Put TypeScript tests in Vitest (`*.test.ts`) and Python runtime tests in `runtime/test_local_engine.py`.
 
-## Pull Request Checklist
+## Before Opening a PR
 
-1. Run `npm run build && npm run build:desktop && npm test && npm run test:py`.
-2. Update `PROGRESS.md` and `ARCHITECTURE.md` if you add or change modules.
-3. Do not commit `.env.local`, API keys, screenshots containing personal data, or compiled binaries.
+1. Run `npm run build && npm run build:desktop && npm test && npm run test:py && npm run verify`.
+2. Update `PROGRESS.md` or `ARCHITECTURE.md` if you add or move modules.
+3. Double-check that `.env.local`, API keys, compiled Swift binaries, or screenshots with personal info are not staged.

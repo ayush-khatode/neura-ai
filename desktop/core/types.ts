@@ -42,8 +42,6 @@ export interface Driver {
   close(): Promise<void>
 }
 
-// --- Screen Understanding ---
-
 export type ScreenSource = {
   id: string
   name: string
@@ -72,8 +70,6 @@ export type ScreenAnalysis = {
   suggestedActions?: string[]
   provider: string
 }
-
-// --- Structured Action Planning & Live Execution (Day 2) ---
 
 export type ExecutionState =
   | 'idle'
@@ -142,8 +138,6 @@ export type PlanExecutionEvent = {
   error?: string
   timestamp: number
 }
-
-// --- Teach Once, Automate Forever (Workflows) ---
 
 export type WorkflowNodeKind = 'input' | 'action' | 'condition' | 'approval' | 'verify'
 
@@ -236,8 +230,6 @@ export type WorkflowRunEvent = {
   timestamp: number
 }
 
-// --- Persistent Memory ---
-
 export type MemoryCategory = 'preference' | 'instruction' | 'workflow_tip' | 'context'
 
 export type MemoryItem = {
@@ -257,8 +249,6 @@ export type MemorySettings = {
   autoSuggest: boolean
 }
 
-// --- Permissions & System Status ---
-
 export type PermissionStatus = 'granted' | 'denied' | 'not-determined' | 'unsupported'
 
 export type SystemPermissions = {
@@ -269,8 +259,6 @@ export type SystemPermissions = {
   macHelperBuilt: boolean
   localPythonRuntime: boolean
 }
-
-// --- Day 3: Intelligent Browser Automation & Hybrid Execution Engine ---
 
 export type BrowserTabInfo = {
   index: number
@@ -295,8 +283,6 @@ export type HybridRouteDecision = {
   reason: string
   confidence: number
 }
-
-// --- Day 4: Multi-Agent Orchestrator (Mastra-Aligned Specialized Agents) ---
 
 export type AgentRole = 'planner' | 'vision' | 'browser' | 'desktop' | 'verification' | 'memory'
 
@@ -333,8 +319,6 @@ export type OrchestratorResult = {
   agentsUsed: AgentRole[]
   finalObservation?: Observation
 }
-
-// --- Skydive Parity: Native macOS Context, Vision Computer Operator & Scheduled Automations ---
 
 export type FrontmostAppInfo = {
   appName: string
@@ -420,8 +404,6 @@ export type WorkflowSchedule = {
   lastSummary?: string
 }
 
-// --- Full Skydive Expansion: Connectors, Workspace Auth, Cross-Platform & Updater ---
-
 export type ConnectorId =
   | 'github'
   | 'wikipedia'
@@ -483,8 +465,6 @@ export type PlatformCapabilities = {
   supportedActions: string[]
   notes: string
 }
-
-// --- Reliability, Persistent Audit Log, Circuit Breaker Health & Application Skills ---
 
 export type AuditCategory =
   | 'plan'
@@ -559,8 +539,6 @@ export type WorkflowVersionSnapshot = {
   note: string
   snapshot: WorkflowDefinition
 }
-
-// --- Privacy Mode & Native ScreenCaptureKit Clean Share ---
 
 export type PrivacyStatusState =
   | 'privacy_off'

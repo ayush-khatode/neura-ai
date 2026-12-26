@@ -44,10 +44,6 @@ function hasSensitiveString(value: unknown): boolean {
   return false
 }
 
-/**
- * Converts a workflow name into a valid marketplace slug:
- * lowercase alphanumeric + hyphens, 3–64 characters, matching `/^[a-z0-9][a-z0-9-]{2,63}$/`.
- */
 export function slugifyWorkflowName(name: string): string {
   const normalized = name
     .trim()

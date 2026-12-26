@@ -346,7 +346,6 @@ export function PrivacySettingsPanel({
 
       {/* Main 2-Column Porcelain Studio Grid */}
       <div className="privacy-settings-grid">
-        {/* 2. Clean Share (Native ScreenCaptureKit Filtered Output) */}
         <div className="glass-panel panel-pad stack-md" data-testid="clean-share-card">
           <div className="row-between wrap gap-sm">
             <div className="stack-xs">
@@ -524,7 +523,6 @@ export function PrivacySettingsPanel({
           </div>
         </div>
 
-        {/* Right Column: Presentation Controls, Shortcuts & macOS Compatibility */}
         <div className="stack-md">
           {/* 3. Presentation Controls & Overlay Appearance */}
           <div className="glass-panel panel-pad stack-md">
@@ -664,7 +662,6 @@ export function PrivacySettingsPanel({
             </div>
           </form>
 
-          {/* 5. macOS Permissions & Capture Protection Compatibility */}
           <div className="glass-panel panel-pad stack-md" data-testid="privacy-compat-card">
             <div className="row-between wrap gap-xs">
               <div className="row gap-xs">

@@ -289,8 +289,6 @@ export class LocalRuntimeClient {
     const port = options.port ?? 0
     const startupTimeoutMs = options.startupTimeoutMs ?? 10_000
 
-    // Match runtime/local_engine.py's actual argparse flags:
-    // --port <int>, --live (omitted for dry-run), --rate-limit <int>, --rate-window <float>
     const args: string[] = [this.#scriptPath, '--port', String(port)]
     if (!options.dryRun) {
       args.push('--live')

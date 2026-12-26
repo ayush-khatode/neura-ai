@@ -45,8 +45,6 @@ export async function checkMacPermissions(): Promise<PermissionsReply> {
   }
 }
 
-// Each request gets a fresh helper. No socket, persistent screen stream, command
-// interpreter or user data on the command line. The helper inherits no API keys.
 function request(message: object, signal?: AbortSignal): Promise<Reply> {
   signal?.throwIfAborted()
   return new Promise((resolve, reject) => {

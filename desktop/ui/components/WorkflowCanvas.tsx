@@ -1560,7 +1560,6 @@ export function WorkflowCanvas({
           )}
         </div>
 
-        {/* Right Side Panel: Node Inspector & Variables / Replay */}
         <aside className="studio-inspector glass-panel" data-testid="workflow-inspector">
           <div className="segmented-tabs">
             <button

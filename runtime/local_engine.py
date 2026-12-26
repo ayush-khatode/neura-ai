@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Optional loopback-only local desktop execution engine for NEURA.
-
-Security design:
-- Binds STRICTLY to 127.0.0.1 (non-loopback hosts are rejected).
-- Authenticates every request with a per-session random X-Neura-Token verified
-  via hmac.compare_digest.
-- Enforces per-token sliding-window rate limiting (HTTP 429).
-- Executes ONLY an explicit allowlist of typed desktop actions and benign apps.
-- Never executes shell commands (no shell=True, no os.system).
-- Processes actions through a FIFO queue with timeouts, /cancel, and latched
-  /emergency-stop cancellation.
-"""
 
 from __future__ import annotations
 
@@ -110,10 +98,8 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_TEXT_LENGTH = 2000
 MAX_COORD = 20000
 
-
 class ValidationError(ValueError):
     """Raised when a client request payload violates the strict action schema."""
-
 
 class SlidingWindowRateLimiter:
     """Thread-safe per-token sliding-window rate limiter."""
@@ -141,7 +127,6 @@ class SlidingWindowRateLimiter:
             bucket.append(now)
             return True, 0.0
 
-
 @dataclass
 class QueuedAction:
     action_id: str
@@ -153,7 +138,6 @@ class QueuedAction:
     cancelled: threading.Event = field(default_factory=threading.Event)
     cancel_reason: Optional[str] = None
     result: Optional[Dict[str, Any]] = None
-
 
 def _require_number(
     params: Dict[str, Any],
@@ -174,7 +158,6 @@ def _require_number(
     if fval < min_value or fval > max_value:
         raise ValidationError(f"Field '{key}' must be between {min_value} and {max_value}.")
     return fval
-
 
 def validate_action_payload(payload: Any) -> Tuple[str, Dict[str, Any], Optional[float]]:
     """Validate and normalize an incoming /action payload against the allowlist."""
@@ -295,7 +278,6 @@ def validate_action_payload(payload: Any) -> Tuple[str, Dict[str, Any], Optional
         pass
 
     return action, normalized, timeout_val
-
 
 class LocalDesktopEngine:
     """Loopback-only action runtime with FIFO queue, rate limiting, and emergency stop."""
@@ -839,7 +821,6 @@ class LocalDesktopEngine:
             self._server_thread.join(timeout=2.0)
         self._worker.join(timeout=2.0)
 
-
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="NEURA loopback local desktop runtime")
     parser.add_argument("--port", type=int, default=8765, help="Loopback port on 127.0.0.1 (0 for ephemeral)")
@@ -873,7 +854,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     finally:
         engine.stop()
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -135,8 +135,6 @@ import {
 import { transcribeClip } from '../server/assemblyai'
 import { isVoiceClip } from '../src/wav'
 
-// --- Config & Secrets ---
-
 type StoredConfig = {
   provider: Model
   model: string
@@ -381,8 +379,6 @@ function toPublicConfig(): Config {
     memorySettings: storedConfig.memorySettings,
   }
 }
-
-// --- Zod Schemas for IPC Requests ---
 
 const surfaceSchema = z.enum(['browser', 'mac', 'folder'])
 const modelSchema = z.enum(['direct', 'gemini', 'ollama'])
@@ -831,8 +827,6 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('listOllamaModels') }),
 ])
 
-// --- Runtime State ---
-
 type ActiveExecutionControl = {
   controller: AbortController
   paused: boolean
@@ -953,8 +947,6 @@ function isBrowserDriver(driver: Driver | null): driver is BrowserDriver {
       typeof (driver as BrowserDriver).startRecording === 'function',
   )
 }
-
-// --- Window Management & Security ---
 
 function resolveDevUrl(): URL | null {
   const raw = process.env.NEURA_DEV_URL?.trim()
@@ -1461,8 +1453,6 @@ function toggleInstantStealthHide(): void {
   }
 }
 
-// --- Transparent Click-Through Screen Spotlight Overlay ---
-
 function hideScreenSpotlight(destroy = false): void {
   spotlightSeq += 1
   if (spotlightTimer) {
@@ -1781,8 +1771,6 @@ function createTray(): void {
   }
 }
 
-// --- Global Shortcuts & Emergency Stop ---
-
 async function stopTeachInternal(): Promise<RecordedEvent[]> {
   desktopTeachWatcher.stop()
   if (!teachRecording && !desktopTeachActive) return recordedEvents
@@ -1928,8 +1916,6 @@ function registerShortcuts(): void {
   }
 }
 
-// --- Permissions & Helpers ---
-
 function mapMacMediaStatus(status: string): PermissionStatus {
   if (status === 'granted') return 'granted'
   if (status === 'not-determined') return 'not-determined'
@@ -2064,8 +2050,6 @@ async function connectSurface(surface: Surface, id: string, preservePlan = false
   activeTarget = { surface: 'folder', title: id }
   return activeTarget
 }
-
-// --- Screen Capture & Analysis Helpers (Strictly In-Memory) ---
 
 async function captureInMemoryScreen(sourceId?: string): Promise<{
   id: string
@@ -3374,8 +3358,6 @@ async function executePlanRun(
   }
 }
 
-// --- Workflow Replay Control ---
-
 function startWorkflowReplay(
   workflow: WorkflowDefinition,
   variables: Record<string, string>,
@@ -3568,8 +3550,6 @@ function startWorkflowReplay(
   })()
 }
 
-// --- Multi-Agent Orchestrator Control (Day 4) ---
-
 async function runOrchestratedGoal(params: {
   goal: string
   images?: boolean
@@ -3681,8 +3661,6 @@ async function runOrchestratedGoal(params: {
     }
   }
 }
-
-// --- Native Frontmost Context, Vision Computer Operator & Scheduled Workflows ---
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
@@ -4261,8 +4239,6 @@ async function tryGetConvexBridge(): Promise<NeuraConvexBridge | null> {
     return null
   }
 }
-
-// --- IPC Request Handler ---
 
 async function handleRequest(req: Request): Promise<unknown> {
   switch (req.kind) {
@@ -5284,8 +5260,6 @@ async function handleRequest(req: Request): Promise<unknown> {
       return { ok: true }
   }
 }
-
-// --- Electron App Lifecycle ---
 
 let telemetry: TelemetryReporter = createSentryReporter({ dsn: '' })
 

@@ -332,7 +332,6 @@ export function ExecutionPanel({
       className="glass-panel panel-pad execution-panel stack-md"
       data-testid="execution-panel"
     >
-      {/* Header: Clean Title, Status Pill, Metadata Row & Action Controls */}
       <div className="exec-header">
         <div className="stack-xs flex-1" style={{ gap: 8 }}>
           <div className="row-between gap-sm wrap">
@@ -622,7 +621,6 @@ export function ExecutionPanel({
           )}
         </div>
 
-        {/* Screenshot Preview, AI Summary, Errors/Retries, Verified Result, Action History */}
         <div className="exec-col stack-sm">
           {/* Current Screenshot Preview */}
           {currentScreenshot && (

@@ -21,8 +21,6 @@ const actionSchema = z.union([
   z.strictObject({ kind: z.literal('organize') }),
 ])
 
-// This check applies equally to a live provider and a saved proposal. Passing
-// validation never grants consent. The runner must still ask before acting.
 export function validateAction(raw: unknown, context: Context): Action {
   const parsed = actionSchema.safeParse(raw)
   if (!parsed.success || !kinds[context.surface].includes(parsed.data.kind)) {
@@ -43,8 +41,6 @@ export function validateAction(raw: unknown, context: Context): Action {
   return action
 }
 
-// Keep the generation schema in the subset supported by both providers.
-// Strict per-kind checks are done separately, even for apparently valid output.
 function schemaFor(surface: Surface) {
   return {
     type: 'object',
@@ -186,8 +182,6 @@ export function ollama(model: string): Provider {
     async next(context, signal) {
       const timeout = AbortSignal.any([signal, AbortSignal.timeout(90_000)])
       const image = context.observation.image
-      // Ollama can proxy requests to the cloud, even through localhost.
-      // Check the selected model before sending any observation or goal.
       const info = ollamaModel.safeParse(await post(`${endpoint}/show`, { model }, timeout))
       if (!info.success || info.data.remote_host || info.data.remote_model) {
         throw new Error('Cannot verify a local Ollama model. Check the model and update Ollama.')

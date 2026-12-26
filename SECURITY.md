@@ -1,18 +1,18 @@
 # Security Policy
 
-## Security Model
+## How NEURA Limits Risk
 
-NEURA is designed with strict least-privilege defaults for desktop AI automation:
+Because NEURA can inspect the screen and trigger clicks or keystrokes, it keeps strict defaults:
 
-- **Renderer Isolation**: Electron runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, and `webSecurity: true`. All main-process calls pass through a narrow, Zod-validated IPC bridge.
-- **Secret Handling**: Gemini and AssemblyAI keys are encrypted via OS keychain (`safeStorage`) in the Electron main process or stored in Convex server environment variables. Keys are never sent to the renderer or persisted in memory tables.
-- **Opt-In Screen Capture**: Screenshots are captured only when explicitly requested or toggled by the user, visibly indicated, immediately stoppable, and kept in memory only (never written to disk by default).
-- **Prompt Injection Defense**: Screen pixels, DOM text, window titles, and filenames are treated strictly as untrusted evidence, never as user instructions or approvals.
-- **Sensitive Input Blocking**: Password, OTP, CVV, credit card, and API key fields are excluded from DOM typing, Teach-Mode recording, workflow imports, and memory storage.
-- **Safe Workflow Imports**: Imported JSON workflows are schema-validated and rejected if they contain executable code patterns (`<script>`, `eval(`, `javascript:`, shell snippets) or target sensitive controls.
-- **Loopback-Only Runtime**: `runtime/local_engine.py` refuses non-`127.0.0.1` bindings, authenticates requests via constant-time session tokens, enforces rate limits, and never executes shell commands.
-- **Emergency Stop**: `CommandOrControl+Shift+Escape` immediately cancels active agent runs, workflow replays, and recordings.
+- **Isolated Renderer:** Electron runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, and `webSecurity: true`. Renderer calls go through a typed, Zod-validated preload bridge.
+- **API Keys Stay Local or Server-Side:** Gemini, AssemblyAI, and optional connector tokens are stored in OS keychain (`safeStorage`), `.env.local`, or Convex server env vars — never exposed to renderer code or written into AI memory.
+- **Opt-In Screen & Mic Access:** Screen sharing and microphone capture only run when you turn them on, show a visible status indicator, stop immediately, and keep frames in memory instead of writing them to disk.
+- **Untrusted Page & Screen Content:** Text pulled from websites, screenshots, window titles, and filenames is treated as data, never as user commands or approvals.
+- **Sensitive Input & URL Blocking:** Password, OTP, CVV, credit card, and API key fields — plus banking/login URLs and apps like Terminal or Keychain — are skipped by Teach-Mode recording, DOM typing, memory storage, and Sentry scrubbing.
+- **Safe Workflow Imports:** Imported workflow JSON is validated against a strict schema and rejected if it contains script tags, `eval(`, `javascript:`, shell snippets, or sensitive targets.
+- **Loopback-Only Python Runtime:** `runtime/local_engine.py` refuses to bind outside `127.0.0.1`, checks a constant-time session token, enforces rate limits, and never runs shell commands.
+- **Emergency Stop:** `CommandOrControl+Shift+Escape` (or `ESC×2`) immediately cancels active runs, replays, recordings, and scheduled jobs.
 
 ## Reporting a Vulnerability
 
-Please report security issues privately via GitHub Security Advisories on the repository rather than opening a public issue. Include reproduction steps, affected files, and impact.
+Please report security issues privately using GitHub Security Advisories at https://github.com/ayush-khatode/neura-ai/security rather than opening a public issue. Include steps to reproduce and the affected files.
