@@ -20,6 +20,8 @@ import {
 import './landing.css'
 
 const GITHUB_URL = 'https://github.com/ayush-khatode/neura-ai'
+const DEMO_VIDEO_URL =
+  'https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk'
 const BUILDBREAK_URL = 'https://buildbreak.sh'
 const INSTALL_CMD =
   'git clone https://github.com/ayush-khatode/neura-ai && cd neura-ai && npm ci && npm run desktop'
@@ -326,7 +328,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
     if (onOpenWorkspace) {
       onOpenWorkspace()
     } else {
-      window.location.href = './app/'
+      window.open(DEMO_VIDEO_URL, '_blank', 'noopener,noreferrer')
     }
   }
 
@@ -364,7 +366,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
             <img src="./mark.svg" alt="NEURA mark" width="32" height="32" />
             <span className="nl-brand-text">
               <span className="nl-wordmark">NEURA</span>
-              <span className="nl-tagline">Teach once · Automate forever</span>
+              <span className="nl-tagline">Analyze · Teach once · Automate forever</span>
             </span>
           </a>
 
@@ -387,7 +389,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
             </a>
             <button type="button" className="nl-btn nl-btn-accent" onClick={openDemo}>
               <Play />
-              Web Preview
+              Watch Demo
             </button>
           </div>
         </div>
@@ -400,11 +402,11 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
             <div className="nl-hero-top">
               <div className="nl-pill-badge">
                 <NeuralOrbEmblem variant="pill" />
-                <span>Open-Source Skydive AI Alternative · Build Break</span>
+                <span>Open-Source Skydive AI Alternative</span>
               </div>
 
               <h1 className="nl-hero-title">
-                Teach once.{' '}
+                Analyze. Teach once.{' '}
                 <span className="nl-hero-gradient">Automate forever.</span>
               </h1>
 
@@ -416,7 +418,8 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
 
               <div className="nl-hero-ctas">
                 <button type="button" className="nl-btn nl-btn-primary" onClick={openDemo}>
-                  Launch Web Preview
+                  <Play />
+                  Watch Demo Video
                   <ArrowRight />
                 </button>
                 <a
@@ -426,7 +429,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                   className="nl-btn nl-btn-secondary"
                 >
                   <GitHubIcon />
-                  View on GitHub
+                  Get Started
                   <ExternalLink />
                 </a>
               </div>
@@ -694,17 +697,18 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                   <NeuralOrbEmblem variant="cta" />
                 </div>
                 <div className="nl-cta-copy">
-                  <span className="nl-eyebrow">Interactive Browser Preview</span>
-                  <h2>Explore NEURA Studio in your browser.</h2>
+                  <span className="nl-eyebrow">Full HD Walkthrough</span>
+                  <h2>See NEURA automate real macOS apps live.</h2>
                   <p>
-                    Open the interactive NEURA web preview right now to try the Teach &amp; Workflow
-                    Studio dry-run, ⌘K Command Palette, Memory guardrails, and Privacy Mode UI.
+                    Watch the full walkthrough video covering Voice commands, Teach Once &amp;
+                    Workflow Studio, Gemini Screen Vision, Convex backup, and native Clean Share.
                   </p>
                 </div>
               </div>
               <div className="nl-cta-actions">
                 <button type="button" className="nl-btn nl-btn-primary" onClick={openDemo}>
-                  Launch Web Preview
+                  <Play />
+                  Watch Demo Video
                   <ArrowRight />
                 </button>
                 <a
@@ -731,7 +735,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
 
           <div className="nl-footer-links">
             <button type="button" className="nl-footer-link" onClick={openDemo}>
-              Web Preview
+              Demo Video
             </button>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">
               GitHub
