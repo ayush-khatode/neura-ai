@@ -357,6 +357,139 @@ export async function transcribeViaConvex(
 
 const VALID_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 
+export const GEMINI_AUDIO_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+] as const
+
+const NON_SPEECH_TRANSCRIPT_RE =
+  /^(?:[<(\[](?:\s*(?:noise|silence|inaudible|background\s*noise|music|static|blank_audio|no\s*speech)\s*)[>)\]]|[.\s,!?-]+)$/i
+
+export async function transcribeWithGeminiAudio(
+  audio: ArrayBuffer | string,
+  apiKey: string,
+  options?: { model?: string; signal?: AbortSignal },
+): Promise<string> {
+  const trimmedKey = apiKey.trim()
+  if (!trimmedKey) {
+    throw new Error('Missing Gemini API key for voice transcription.')
+  }
+
+  const audioBase64 =
+    typeof audio === 'string' ? audio.trim() : Buffer.from(audio).toString('base64')
+  if (!audioBase64) {
+    throw new Error('Audio clip is empty.')
+  }
+
+  const requestedModel = options?.model?.trim()
+  const validRequested =
+    requestedModel && /^gemini-[a-zA-Z0-9._-]{1,96}$/.test(requestedModel)
+      ? requestedModel
+      : GEMINI_AUDIO_FALLBACK_MODELS[0]
+  const candidates = [
+    validRequested,
+    ...GEMINI_AUDIO_FALLBACK_MODELS.filter((m) => m !== validRequested),
+  ]
+
+  let lastError = 'Gemini audio transcription failed.'
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i]!
+    const timeoutSignal = AbortSignal.timeout(25_000)
+    const combinedSignal = options?.signal
+      ? AbortSignal.any([options.signal, timeoutSignal])
+      : timeoutSignal
+
+    let res: Response
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': trimmedKey },
+          redirect: 'error',
+          signal: combinedSignal,
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: 'Transcribe the spoken audio verbatim as plain text. Return ONLY the spoken words with no quotes, labels, or commentary. If there is no intelligible speech, return an empty string.',
+                  },
+                  { inlineData: { mimeType: 'audio/wav', data: audioBase64 } },
+                ],
+              },
+            ],
+            generationConfig: { maxOutputTokens: 256 },
+          }),
+        },
+      )
+    } catch (err) {
+      if (options?.signal?.aborted) {
+        throw new Error('Voice transcription was cancelled.')
+      }
+      const isTimeout =
+        (err instanceof DOMException && err.name === 'TimeoutError') ||
+        (combinedSignal.aborted &&
+          combinedSignal.reason instanceof DOMException &&
+          combinedSignal.reason.name === 'TimeoutError')
+      lastError = isTimeout
+        ? `Gemini audio transcription timed out on ${model}.`
+        : 'Unable to reach Gemini audio transcription service.'
+      if (i < candidates.length - 1) {
+        continue
+      }
+      throw new Error(lastError)
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        `Gemini audio authentication failed (HTTP ${res.status}). Check your Gemini API key in Settings.`,
+      )
+    }
+
+    if (res.status === 503 || res.status === 429 || res.status === 404) {
+      lastError =
+        res.status === 404
+          ? `Gemini audio model "${model}" is unavailable (HTTP 404).`
+          : `Gemini audio service temporarily overloaded (HTTP ${res.status}).`
+      if (i < candidates.length - 1) {
+        continue
+      }
+      throw new Error(lastError)
+    }
+
+    if (!res.ok) {
+      throw new Error(`Gemini audio transcription failed (HTTP ${res.status}).`)
+    }
+
+    let data: {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>
+    }
+    try {
+      data = (await res.json()) as typeof data
+    } catch {
+      lastError = 'Gemini audio returned an invalid response.'
+      if (i < candidates.length - 1) continue
+      throw new Error(lastError)
+    }
+
+    const text = (data.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text!.trim())
+      .join(' ')
+      .trim()
+
+    if (!text || NON_SPEECH_TRANSCRIPT_RE.test(text)) {
+      throw new Error('No speech detected. Speak clearly and try again.')
+    }
+    return text
+  }
+
+  throw new Error(lastError)
+}
+
 export function readEnvValue(filePath: string, key: string): string {
   if (!VALID_ENV_KEY_RE.test(key)) return ''
 

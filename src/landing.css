@@ -1,5 +1,3 @@
-/* NEURA Porcelain Studio Landing Page — strictly scoped to .neura-landing and body.neura-landing-page */
-
 body.neura-landing-page {
   margin: 0;
   padding: 0;
@@ -7,28 +5,6 @@ body.neura-landing-page {
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* Keep the Sales Workspace mobile nav within 375px when the overview link is present */
-@media (max-width: 680px) {
-  header nav {
-    gap: 14px;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  header nav::-webkit-scrollbar {
-    display: none;
-  }
-  .neura-nav-overview-btn {
-    padding-inline: 2px;
-  }
-}
-
-@media (max-width: 440px) {
-  .neura-nav-overview-btn svg {
-    display: none;
-  }
 }
 
 .neura-landing {
@@ -85,7 +61,6 @@ body.neura-landing-page {
   box-sizing: border-box;
 }
 
-/* Explicit resets to shield against Sales Workspace global element styles when toggled inside App.tsx */
 .neura-landing h1,
 .neura-landing h2,
 .neura-landing h3,

@@ -219,7 +219,7 @@ function inferVisibleApps(sourceName: string, visibleText: string, controls: Con
 
   if (trimmedSource) {
     const segments = trimmedSource
-      .split(/\s+[—–|-]\s+/)
+      .split(/\s+[\u2014\u2013|-]\s+/)
       .map((part) => part.trim())
       .filter(Boolean)
     if (segments.length > 0) {
@@ -410,10 +410,16 @@ async function postJson(
   }
 }
 
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim()
+  const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+  return fenceMatch ? fenceMatch[1]!.trim() : trimmed
+}
+
 function parseAnalysisJson(rawContent: string, providerLabel: string) {
   let parsedJson: unknown
   try {
-    parsedJson = JSON.parse(rawContent)
+    parsedJson = JSON.parse(stripJsonCodeFences(rawContent))
   } catch {
     throw new Error(`${providerLabel} returned malformed JSON for screen analysis.`)
   }
@@ -482,8 +488,8 @@ async function analyzeWithGemini(
     } catch (err) {
       lastError = err
       const msg = err instanceof Error ? err.message : ''
-      const isTransientOverload = /\b(503|429)\b/.test(msg)
-      if (!isTransientOverload || i === candidates.length - 1 || signal.aborted) {
+      const isRetryable = /\b(503|429|404)\b|timed out/i.test(msg)
+      if (!isRetryable || i === candidates.length - 1 || signal.aborted) {
         throw err
       }
     }

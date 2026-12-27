@@ -547,7 +547,7 @@ class LocalDesktopEngine:
             if self.dry_run:
                 return {"app": app, "launched": False, "simulated": True}, True
             cmd = self._safe_app_launch_argv(app)
-            # Explicit argv list with shell=False only — never a shell string.
+            # Explicit argv list with shell=False only; never a shell string.
             subprocess.Popen(
                 cmd,
                 shell=False,

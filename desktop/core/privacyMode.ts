@@ -6,7 +6,7 @@ import type {
   ShortcutConflict,
 } from './types'
 
-export const CLEAN_SHARE_WINDOW_TITLE = 'NEURA — Clean Share'
+export const CLEAN_SHARE_WINDOW_TITLE = 'NEURA - Clean Share'
 
 export const DEFAULT_PRIVACY_SHORTCUTS: PrivacyShortcuts = {
   togglePrivacy: 'CommandOrControl+Shift+P',
@@ -56,7 +56,7 @@ export const PRIVACY_STATE_META: Record<PrivacyStatusState, PrivacyStateMeta> = 
     label: 'Clean Share Active',
     shortLabel: 'Clean Share',
     description:
-      'Clean Share is streaming your display via ScreenCaptureKit with NEURA windows excluded. Select the "NEURA — Clean Share" window in your meeting app for verified window-share filtering.',
+      'Clean Share is streaming your display via ScreenCaptureKit with NEURA windows excluded. Select the "NEURA - Clean Share" window in your meeting app for verified window-share filtering.',
     tone: 'emerald',
   },
   permission_required: {
@@ -345,7 +345,7 @@ export function detectPrivacyShortcutConflicts(
       conflicts.push({
         key,
         accelerator: shortcuts[key].trim(),
-        reason: `Duplicate privacy shortcut — also bound to ${others.join(' and ')}.`,
+        reason: `Duplicate privacy shortcut: also bound to ${others.join(' and ')}.`,
       })
     }
   }
@@ -390,7 +390,7 @@ export function computePrivacyStatusState(
     return {
       state: 'permission_required',
       captureProtectionNote:
-        'Screen Recording permission is denied. Best-effort OS capture protection alone cannot verify third-party capture exclusion—grant Screen Recording access to run Clean Share.',
+        'Screen Recording permission is denied. Best-effort OS capture protection alone cannot verify third-party capture exclusion. Grant Screen Recording access to run Clean Share.',
     }
   }
 

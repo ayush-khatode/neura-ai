@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CURATED_WORKFLOWS } from './workflowEngine'
-import { classifyVoiceCommand, readEnvValue, transcribeViaConvex } from './voiceRouter'
+import {
+  classifyVoiceCommand,
+  readEnvValue,
+  transcribeViaConvex,
+  transcribeWithGeminiAudio,
+} from './voiceRouter'
 
 describe('classifyVoiceCommand', () => {
   it('routes screen inspection questions to screen', () => {
@@ -203,5 +208,61 @@ describe('readEnvValue', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('transcribeWithGeminiAudio', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('fails over across Gemini models on 429/503/404 and returns clean transcript', async () => {
+    const calledUrls: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      calledUrls.push(String(input))
+      if (calledUrls.length === 1) {
+        return new Response('overloaded', { status: 503 })
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'listening...' },
+                  { text: 'Open Calculator and compute 25 times 8' },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const text = await transcribeWithGeminiAudio(new Uint8Array([1, 2, 3]).buffer, 'test-key')
+    expect(text).toBe('Open Calculator and compute 25 times 8')
+    expect(calledUrls).toHaveLength(2)
+    expect(calledUrls[0]).toContain('gemini-3.5-flash-lite')
+    expect(calledUrls[1]).toContain('gemini-flash-lite-latest')
+  })
+
+  it('rejects non-speech artifacts like <noise> as No speech detected', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '<noise>' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+
+    await expect(
+      transcribeWithGeminiAudio(new Uint8Array([1, 2, 3]).buffer, 'test-key'),
+    ).rejects.toThrow(/No speech detected/i)
   })
 })

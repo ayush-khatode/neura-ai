@@ -128,7 +128,7 @@ struct Selection {
         title = window.title ?? ""
         pid = owner.processID
         let id = digest([owner.bundleIdentifier, "\(pid)", "\(launch.timeIntervalSince1970)", "\(window.windowID)"])
-        let display = title.isEmpty ? owner.applicationName : "\(owner.applicationName) — \(title)"
+        let display = title.isEmpty ? owner.applicationName : "\(owner.applicationName) - \(title)"
         choice = WindowChoice(id: id, title: String(display.prefix(160)))
     }
 

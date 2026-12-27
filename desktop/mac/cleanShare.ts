@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolveMacHelperPath } from './helperPath'
 import type { DisplayInfo } from '../core/types'
 
-export const CLEAN_SHARE_WINDOW_TITLE = 'NEURA — Clean Share'
+export const CLEAN_SHARE_WINDOW_TITLE = 'NEURA - Clean Share'
 
 export type CleanShareCheckResult = {
   ok: boolean

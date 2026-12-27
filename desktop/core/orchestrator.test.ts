@@ -31,7 +31,7 @@ function createApprovedMemory(overrides: Partial<MemoryItem> = {}): MemoryItem {
   }
 }
 
-describe('NEURA Day 4 — Multi-Agent Orchestrator', () => {
+describe('NEURA Day 4: Multi-Agent Orchestrator', () => {
   it('runs end-to-end across Memory -> Vision -> Planner -> Browser -> Verification on a multi-step search/click task', async () => {
     const events: OrchestratorEvent[] = []
     const executedActions: Action[] = []

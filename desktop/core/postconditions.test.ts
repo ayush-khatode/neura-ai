@@ -12,8 +12,8 @@ it('requires actual text or a visible control label in a fresh observation', () 
 })
 
 it('matches the owner of the window', () => {
-  expect(verifyAppWindow('Notes', [{title:'Notes — Untitled'}])).toContain('Verified')
-  expect(() => verifyAppWindow('Notes', [{title:'Safari — Notes'}])).toThrow()
+  expect(verifyAppWindow('Notes', [{title:'Notes - Untitled'}])).toContain('Verified')
+  expect(() => verifyAppWindow('Notes', [{title:'Safari - Notes'}])).toThrow()
 })
 
 it('propagates driver failure to a parent plan', async () => {

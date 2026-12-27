@@ -510,7 +510,7 @@ describe('Workflow Engine', () => {
 
     const desktopDriver: Driver = {
       observe: vi.fn(async () => ({
-        title: 'Brave Browser — GitHub Search',
+        title: 'Brave Browser - GitHub Search',
         text: 'Search results for electron',
         controls: [],
       })),

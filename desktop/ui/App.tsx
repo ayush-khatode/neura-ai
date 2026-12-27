@@ -22,6 +22,7 @@ import {
   Play,
   Plug,
   PlugZap,
+  Radio,
   RefreshCw,
   ScanEye,
   Send,
@@ -84,6 +85,18 @@ import {
   type LiveScreenState,
 } from './liveScreen'
 import { LiveVisionWatcher, type LiveVisionIntervalMs } from '../core/liveVisionWatcher'
+import {
+  createEmptyVoiceContext,
+  formatVoiceContextBadge,
+  isStopListeningCommand,
+  resolveFollowUpVoiceCommand,
+  type VoiceSessionContext,
+} from '../core/voiceFollowUp'
+import {
+  createContinuousVoiceController,
+  type ContinuousVoiceController,
+  type ContinuousVoiceState,
+} from './continuousVoice'
 import { createWakeWordController, type WakeWordController } from './wakeListener'
 import { ExecutionPanel } from './components/ExecutionPanel'
 import { FloatingOverlay } from './components/FloatingOverlay'
@@ -171,7 +184,7 @@ const TOPBAR_PRIVACY_META: Record<
   clean_share_active: {
     label: 'Clean Share Live',
     tooltip:
-      'Clean Share is live via ScreenCaptureKit with NEURA windows excluded. Select "NEURA — Clean Share" in your meeting app.',
+      'Clean Share is live via ScreenCaptureKit with NEURA windows excluded. Select "NEURA - Clean Share" in your meeting app.',
   },
   permission_required: {
     label: 'Permission Needed',
@@ -395,6 +408,18 @@ export default function App() {
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false)
   const [wakeWordStatus, setWakeWordStatus] = useState('Off')
   const wakeControllerRef = useRef<WakeWordController | null>(null)
+  const [continuousVoiceState, setContinuousVoiceState] = useState<ContinuousVoiceState>({
+    active: false,
+    phase: 'off',
+    level: 0,
+    lastHeard: '',
+    error: null,
+  })
+  const continuousVoiceRef = useRef<ContinuousVoiceController | null>(null)
+  const voiceContextRef = useRef<VoiceSessionContext>(createEmptyVoiceContext())
+  const [voiceContextBadge, setVoiceContextBadge] = useState<string | null>(null)
+  const frontmostAppRef = useRef<FrontmostAppInfo | null>(null)
+  frontmostAppRef.current = frontmostApp
 
   const RISKY_ACTION_RE =
     /\b(delete|remove|erase|send|email|mail|message|submit|pay|payment|purchase|buy|checkout|transfer|publish|password|passcode|secret|api.?key|credit.?card|bank|otp|cvv)\b/i
@@ -437,20 +462,76 @@ export default function App() {
     window.speechSynthesis.cancel()
     const utter = new SpeechSynthesisUtterance(text.slice(0, 320))
     utter.rate = 1.05
+    utter.onstart = () => {
+      continuousVoiceRef.current?.setAssistantSpeaking(true)
+      wakeControllerRef.current?.setAssistantSpeaking(true)
+    }
+    utter.onend = () => {
+      continuousVoiceRef.current?.setAssistantSpeaking(false)
+      wakeControllerRef.current?.setAssistantSpeaking(false)
+    }
+    utter.onerror = () => {
+      continuousVoiceRef.current?.setAssistantSpeaking(false)
+      wakeControllerRef.current?.setAssistantSpeaking(false)
+    }
     window.speechSynthesis.speak(utter)
   }
 
-  async function handleSmartVoiceCommand(spoken: string) {
+  async function handleSmartVoiceCommand(
+    spoken: string,
+    opts?: { fromContinuousVoice?: boolean },
+  ) {
     const clean = spoken.trim()
     if (!clean) return
-    setCommandInput(clean)
-    if (/\b(screen|what is on|analyze|explain this error|where is)\b/i.test(clean)) {
-      const analysis = await handleAnalyzeMyScreen(clean)
+
+    if (opts?.fromContinuousVoice && isStopListeningCommand(clean)) {
+      continuousVoiceRef.current?.stop()
+      setContinuousVoiceState({
+        active: false,
+        phase: 'off',
+        level: 0,
+        lastHeard: clean,
+        error: null,
+      })
+      notify('Continuous voice stopped by voice command.', 'info')
+      speakShortReply('Stopped listening.')
+      return
+    }
+
+    let latestFrontmost = frontmostAppRef.current
+    if (electronMode) {
+      try {
+        latestFrontmost = await callBridge({ kind: 'frontmostApp' })
+        if (latestFrontmost) {
+          frontmostAppRef.current = latestFrontmost
+          setFrontmostApp(latestFrontmost)
+        }
+      } catch {
+        // Use cached frontmost app
+      }
+    }
+
+    const followUp = resolveFollowUpVoiceCommand(
+      clean,
+      voiceContextRef.current,
+      latestFrontmost,
+    )
+    voiceContextRef.current = followUp.nextContext
+    setVoiceContextBadge(formatVoiceContextBadge(followUp.nextContext))
+
+    const effectiveGoal = followUp.resolvedCommand
+    setCommandInput(effectiveGoal)
+    if (followUp.rewritten) {
+      notify(`${followUp.reason}: "${effectiveGoal}"`, 'info')
+    }
+
+    if (/\b(screen|what is on|analyze|explain this error|where is)\b/i.test(effectiveGoal)) {
+      const analysis = await handleAnalyzeMyScreen(effectiveGoal)
       if (analysis) speakShortReply(analysis.answer || analysis.summary)
-    } else if (opMode === 'dry-run') {
-      await handlePlanTask(clean)
+    } else if (opMode === 'dry-run' && !opts?.fromContinuousVoice) {
+      await handlePlanTask(effectiveGoal)
     } else {
-      const plan = await handlePlanTask(clean)
+      const plan = await handlePlanTask(effectiveGoal)
       if (plan) {
         const replayed = await tryReplayMatchedWorkflow(plan)
         if (!replayed) {
@@ -458,6 +539,63 @@ export default function App() {
         }
       }
     }
+  }
+
+  function handleToggleContinuousVoice(enabled: boolean) {
+    if (!enabled) {
+      continuousVoiceRef.current?.stop()
+      setContinuousVoiceState({
+        active: false,
+        phase: 'off',
+        level: 0,
+        lastHeard: '',
+        error: null,
+      })
+      notify('Continuous hands-free voice stopped.', 'info')
+      return
+    }
+
+    // Pause wake-word listener if active so both don't fight over the mic
+    if (wakeWordEnabled) {
+      wakeControllerRef.current?.stop()
+      setWakeWordEnabled(false)
+      setWakeWordStatus('Off')
+    }
+
+    if (!continuousVoiceRef.current) {
+      continuousVoiceRef.current = createContinuousVoiceController({
+        transcribeWav: async (wavAudio) => {
+          const res = await callBridge({ kind: 'transcribe', audio: wavAudio })
+          return res.text
+        },
+        onCommand: async (transcript) => {
+          notify(`Heard: "${transcript}"`, 'success')
+          await smartVoiceCommandRef.current(transcript, { fromContinuousVoice: true })
+        },
+        onBargeIn: () => {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel()
+          }
+        },
+        onStateChange: (next) => {
+          setContinuousVoiceState(next)
+        },
+      })
+    }
+
+    void continuousVoiceRef.current.start().then((next) => {
+      if (next.active) {
+        if (opMode === 'dry-run') {
+          setOpMode('drive')
+        }
+        notify(
+          'Continuous voice active! Give commands back-to-back even while Brave or other apps are open. Say "stop listening" anytime.',
+          'success',
+        )
+      } else {
+        notify(next.error || 'Unable to start continuous voice listening.', 'error')
+      }
+    })
   }
 
   const smartVoiceCommandRef = useRef(handleSmartVoiceCommand)
@@ -476,7 +614,7 @@ export default function App() {
         onWakeCommand: (cmd) => {
           const clean = cmd.trim()
           if (!clean) {
-            notify('Heard "Hey NEURA" — say a command after the wake phrase.', 'info')
+            notify('Heard "Hey NEURA". Say a command after the wake phrase.', 'info')
             return
           }
           notify(`Wake command: “${clean}”`, 'success')
@@ -633,10 +771,16 @@ export default function App() {
     }
   }
 
-  // Stop Wake-Word listener and Live Vision Watcher immediately on unmount
+  // Sync busy state to continuous voice so it pauses during execution and resumes right after
+  useEffect(() => {
+    continuousVoiceRef.current?.setBusy(busy || planningTask || analyzingScreen)
+  }, [busy, planningTask, analyzingScreen])
+
+  // Stop Wake-Word, Continuous Voice, and Live Vision Watcher immediately on unmount
   useEffect(() => {
     return () => {
       wakeControllerRef.current?.stop()
+      continuousVoiceRef.current?.stop()
       liveWatcherRef.current?.stop()
     }
   }, [])
@@ -664,7 +808,7 @@ export default function App() {
         return
       }
       notify(`Heard: “${spoken}”`, 'success')
-      // Smart voice routing directly from Dashboard — hands-free in Drive mode!
+      // Smart voice routing directly from Dashboard (hands-free in Drive mode)
       await handleSmartVoiceCommand(spoken)
     } catch (err) {
       dashRecRef.current = null
@@ -1131,6 +1275,14 @@ export default function App() {
     wakeControllerRef.current?.stop()
     setWakeWordEnabled(false)
     setWakeWordStatus('Stopped')
+    continuousVoiceRef.current?.stop()
+    setContinuousVoiceState({
+      active: false,
+      phase: 'off',
+      level: 0,
+      lastHeard: '',
+      error: null,
+    })
     liveWatcherRef.current?.stop()
     setLiveWatchActive(false)
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1142,7 +1294,7 @@ export default function App() {
       setBusy(false)
       setPaused(false)
       setTeachStatus('idle')
-      notify('Emergency Stop triggered — all actions halted.', 'error')
+      notify('Emergency Stop triggered: all actions halted.', 'error')
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Emergency stop failed.', 'error')
     }
@@ -1191,7 +1343,7 @@ export default function App() {
       setPrivacyState(updated)
       setHideFromScreenShare(Boolean(updated.settings.enabled))
       notify(
-        'Clean Share started — select "NEURA — Clean Share" in your meeting app.',
+        'Clean Share started. Select "NEURA - Clean Share" in your meeting app.',
         'success',
       )
     } catch (err) {
@@ -1363,6 +1515,16 @@ export default function App() {
   async function handleRunGoal(goal: string) {
     const clean = goal.trim()
     if (!clean) return
+    if (!target) {
+      const plan = await handlePlanTask(clean, { openDashboard: true })
+      if (plan && opMode !== 'dry-run') {
+        const replayed = await tryReplayMatchedWorkflow(plan)
+        if (!replayed) {
+          await handleExecutePlan(plan)
+        }
+      }
+      return
+    }
     setCurrentTask(clean)
     setExecutionError(null)
     setExecutionFinalResult(null)
@@ -2067,7 +2229,7 @@ export default function App() {
         ? workflows.find((w) => w.id === workflowOrId)
         : workflowOrId
     if (!source) {
-      notify('Unable to duplicate workflow — workflow not found.', 'error')
+      notify('Unable to duplicate workflow: workflow not found.', 'error')
       return
     }
     try {
@@ -2252,6 +2414,10 @@ export default function App() {
           onToggleScreenSharePrivacy={handleToggleScreenSharePrivacy}
           privacyState={privacyState}
           onToggleCleanShare={handleToggleCleanShare}
+          continuousVoiceActive={continuousVoiceState.active}
+          continuousVoicePhase={continuousVoiceState.phase}
+          voiceContextBadge={voiceContextBadge}
+          onToggleContinuousVoice={handleToggleContinuousVoice}
         />
         {paletteOpen && (
           <Suspense fallback={null}>
@@ -2445,6 +2611,25 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {continuousVoiceState.active && (
+            <button
+              type="button"
+              className="btn btn-cyan btn-xs"
+              onClick={() => handleToggleContinuousVoice(false)}
+              title="Continuous hands-free voice is listening in the background. Click to stop or say 'stop listening'."
+              data-testid="topbar-continuous-voice-pill"
+            >
+              <Radio size={13} />
+              {continuousVoiceState.phase === 'capturing'
+                ? 'Hearing you…'
+                : continuousVoiceState.phase === 'transcribing'
+                  ? 'Transcribing…'
+                  : continuousVoiceState.phase === 'paused_busy'
+                    ? 'Running (Auto-Resume)'
+                    : 'Mic Live · Stop'}
+            </button>
+          )}
 
           {/* Screen-Share Privacy Shield */}
           <button
@@ -2682,6 +2867,24 @@ export default function App() {
                             : 'Speak'}
                       </button>
                       <button
+                        type="button"
+                        className={`btn ${continuousVoiceState.active ? 'btn-cyan' : 'btn-secondary'}`}
+                        onClick={() => handleToggleContinuousVoice(!continuousVoiceState.active)}
+                        title="Keep listening in the background after every task so you can speak follow-up commands without returning to NEURA"
+                        data-testid="dashboard-continuous-voice-btn"
+                      >
+                        <Radio size={14} />
+                        {continuousVoiceState.active
+                          ? continuousVoiceState.phase === 'capturing'
+                            ? 'Hearing…'
+                            : continuousVoiceState.phase === 'transcribing'
+                              ? 'Thinking…'
+                              : continuousVoiceState.phase === 'paused_busy'
+                                ? 'Auto-Resume'
+                                : 'Always On'
+                          : 'Auto-Listen'}
+                      </button>
+                      <button
                         type="submit"
                         className="btn btn-primary"
                         disabled={busy || !commandInput.trim()}
@@ -2690,6 +2893,45 @@ export default function App() {
                         <Send size={15} /> {opMode === 'dry-run' ? 'Preview' : 'Run'}
                       </button>
                     </form>
+
+                    {continuousVoiceState.active && (
+                      <div
+                        className="row-between gap-sm wrap"
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 10,
+                          background: 'rgba(6, 182, 212, 0.08)',
+                          border: '1px solid rgba(6, 182, 212, 0.28)',
+                        }}
+                        data-testid="continuous-voice-banner"
+                      >
+                        <div className="row gap-xs wrap" style={{ fontSize: 12.5 }}>
+                          <span className="live-dot live-dot--emerald" aria-hidden="true" />
+                          <strong>Continuous Voice Active</strong>
+                          <span className="muted-small">
+                            {continuousVoiceState.phase === 'capturing'
+                              ? 'Capturing command…'
+                              : continuousVoiceState.phase === 'transcribing'
+                                ? 'Transcribing…'
+                                : continuousVoiceState.phase === 'paused_busy'
+                                  ? 'Executing task (will auto-resume right after)…'
+                                  : 'Listening even in background. Say "stop listening" to turn off.'}
+                          </span>
+                          {voiceContextBadge && (
+                            <span className="pill pill-cyan" style={{ fontSize: 11 }}>
+                              Context: {voiceContextBadge}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost btn-xs"
+                          onClick={() => handleToggleContinuousVoice(false)}
+                        >
+                          <Square size={11} /> Stop
+                        </button>
+                      </div>
+                    )}
 
                     {/* Quick Capabilities Strip */}
                     <div
@@ -3109,7 +3351,7 @@ export default function App() {
                     <div>
                       <strong className="teach-title">Demonstration Recorder</strong>
                       <p className="muted-small">
-                        Demonstrate a task once on your connected browser or app — NEURA extracts
+                        Demonstrate a task once on your connected browser or app, and NEURA extracts
                         variables, approval gates, and a visual node graph automatically.
                       </p>
                     </div>
@@ -3296,13 +3538,25 @@ export default function App() {
               onSendToAgent={handleRunGoal}
               onAskAboutScreen={handleVoiceAskScreen}
               onAnalyzeMyScreen={handleAnalyzeMyScreen}
-              onPlanCommand={(goal) => handlePlanTask(goal)}
+              onPlanCommand={async (goal) => {
+                const plan = await handlePlanTask(goal, { openDashboard: true })
+                if (plan && opMode !== 'dry-run') {
+                  const replayed = await tryReplayMatchedWorkflow(plan)
+                  if (!replayed) {
+                    await handleExecutePlan(plan)
+                  }
+                }
+                return plan
+              }}
               onWorkflowCommand={handleVoiceWorkflowCommand}
               onNotify={notify}
               externalTriggerCount={voiceTriggerCount}
               wakeWordEnabled={wakeWordEnabled}
               wakeWordStatus={wakeWordStatus}
               onToggleWakeWord={handleToggleWakeWord}
+              continuousVoiceState={continuousVoiceState}
+              voiceContextBadge={voiceContextBadge}
+              onToggleContinuousVoice={handleToggleContinuousVoice}
             />
           )}
 

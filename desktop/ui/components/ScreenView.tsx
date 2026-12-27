@@ -219,7 +219,7 @@ export function ScreenView({
     }
   }
 
-  // Periodic capture (OFF by default, immediately stoppable — works for BOTH Electron sources & Live Video!)
+  // Periodic capture (OFF by default, immediately stoppable; works for BOTH Electron sources & Live Video)
   useEffect(() => {
     if (!periodic || (!selectedSourceId && !liveScreen.active)) return
     const timer = setInterval(() => {
@@ -332,7 +332,7 @@ export function ScreenView({
         </div>
         <p className="muted-small">
           {watchActive
-            ? `Watching every ${watchIntervalMs / 1000}s with perceptual frame diffing — unchanged frames are skipped locally before calling the vision model.`
+            ? `Watching every ${watchIntervalMs / 1000}s with perceptual frame diffing. Unchanged frames are skipped locally before calling the vision model.`
             : 'Continuously monitor screen changes on an interval while skipping unchanged frames to save tokens and latency.'}
         </p>
 
@@ -417,7 +417,7 @@ export function ScreenView({
         <section className="glass-panel panel-pad stack-xs" data-testid="live-screen-video-panel">
           <div className="row-between">
             <span className="section-mini-title">
-              <Video size={12} className="inline-icon" /> Live Video Stream — {liveScreen.label}
+              <Video size={12} className="inline-icon" /> Live Video Stream - {liveScreen.label}
             </span>
             <span className="pill pill-emerald">LIVE</span>
           </div>

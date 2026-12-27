@@ -92,7 +92,7 @@ function formatUptime(uptimeMs: number | undefined): string {
 
 function formatLocalTimestamp(timestamp: number): string {
   const date = new Date(timestamp)
-  if (Number.isNaN(date.getTime())) return '—'
+  if (Number.isNaN(date.getTime())) return '-'
   const now = new Date()
   const sameDay =
     date.getFullYear() === now.getFullYear() &&
@@ -433,7 +433,7 @@ export function ActivityView({
                 <div className="row-between gap-sm">
                   <span className="muted-small">Latency</span>
                   <span className="mono-small" style={{ color: 'var(--text-primary)' }}>
-                    {metric.lastLatencyMs !== null ? `${metric.lastLatencyMs} ms` : '—'}
+                    {metric.lastLatencyMs !== null ? `${metric.lastLatencyMs} ms` : '-'}
                   </span>
                 </div>
 

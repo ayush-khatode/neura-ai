@@ -64,6 +64,10 @@ type FloatingOverlayProps = {
   onToggleScreenSharePrivacy?: (hidden: boolean) => Promise<void>
   privacyState?: PrivacyStatePayload | null
   onToggleCleanShare?: () => Promise<void>
+  continuousVoiceActive?: boolean
+  continuousVoicePhase?: string
+  voiceContextBadge?: string | null
+  onToggleContinuousVoice?: (enabled: boolean) => void
 }
 
 const OVERLAY_PRIVACY_META: Record<
@@ -83,7 +87,7 @@ const OVERLAY_PRIVACY_META: Record<
   clean_share_active: {
     label: 'Clean Share Live',
     tooltip:
-      'Clean Share is streaming via ScreenCaptureKit with NEURA windows excluded. Select "NEURA — Clean Share" in your meeting app.',
+      'Clean Share is streaming via ScreenCaptureKit with NEURA windows excluded. Select "NEURA - Clean Share" in your meeting app.',
   },
   permission_required: {
     label: 'Permission Needed',
@@ -177,6 +181,10 @@ export function FloatingOverlay({
   onToggleScreenSharePrivacy,
   privacyState,
   onToggleCleanShare,
+  continuousVoiceActive,
+  continuousVoicePhase,
+  voiceContextBadge,
+  onToggleContinuousVoice,
 }: FloatingOverlayProps) {
   const [command, setCommand] = useState('')
   const [listening, setListening] = useState(false)
@@ -393,7 +401,7 @@ export function FloatingOverlay({
             className="pill pill-violet overlay-context-pill"
             title={
               frontmostApp.windowTitle
-                ? `${frontmostApp.appName} — ${frontmostApp.windowTitle}`
+                ? `${frontmostApp.appName} - ${frontmostApp.windowTitle}`
                 : frontmostApp.appName
             }
             data-testid="overlay-frontmost-app"
@@ -436,7 +444,7 @@ export function FloatingOverlay({
             title={
               isCleanShareActive
                 ? 'Stop Clean Share (ScreenCaptureKit output window)'
-                : 'Start Clean Share (share "NEURA — Clean Share" window in meetings)'
+                : 'Start Clean Share (share "NEURA - Clean Share" window in meetings)'
             }
           >
             {togglingCleanShare ? (
@@ -586,6 +594,34 @@ export function FloatingOverlay({
 
       {voiceError && <div className="alert-banner alert-error compact">{voiceError}</div>}
 
+      {continuousVoiceActive && (
+        <div
+          className="row-between gap-xs"
+          style={{
+            padding: '5px 10px',
+            marginBottom: 6,
+            borderRadius: 8,
+            fontSize: 11.5,
+            background: 'rgba(6, 182, 212, 0.1)',
+            border: '1px solid rgba(6, 182, 212, 0.25)',
+          }}
+        >
+          <span>
+            Listening ({continuousVoicePhase === 'paused_busy' ? 'auto-resume' : 'follow-up ready'})
+            {voiceContextBadge ? ` · ${voiceContextBadge}` : ''}
+          </span>
+          {onToggleContinuousVoice && (
+            <button
+              type="button"
+              className="btn btn-danger-ghost btn-xs"
+              onClick={() => onToggleContinuousVoice(false)}
+            >
+              Stop
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Quick Command & Push-to-Talk */}
       <form className="overlay-composer" onSubmit={handleSubmit}>
         <input
@@ -595,6 +631,21 @@ export function FloatingOverlay({
           onChange={(e) => setCommand(e.target.value)}
           data-testid="overlay-command-input"
         />
+        {onToggleContinuousVoice && (
+          <button
+            type="button"
+            className={`btn icon-only ${continuousVoiceActive ? 'btn-cyan-active' : 'btn-ghost'}`}
+            onClick={() => onToggleContinuousVoice(!continuousVoiceActive)}
+            title={
+              continuousVoiceActive
+                ? 'Stop continuous hands-free listening'
+                : 'Continuous hands-free voice (stays listening after each task)'
+            }
+            data-testid="overlay-continuous-voice-btn"
+          >
+            <Radio size={15} />
+          </button>
+        )}
         <button
           type="button"
           className={`btn icon-only ${listening ? 'btn-cyan-active' : 'btn-ghost'}`}

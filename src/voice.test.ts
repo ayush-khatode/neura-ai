@@ -48,8 +48,8 @@ describe('transcription action', () => {
 
   it('sends only the WAV to the sync endpoint and returns only transcript text', async () => {
     const t = convexTest(schema, modules)
-    request.mockResolvedValue(Response.json({ text: ' Run daily sales. ', session_id: 'private' }))
-    expect(await t.action(api.voice.transcribe, { audio })).toEqual({ text: 'Run daily sales.' })
+    request.mockResolvedValue(Response.json({ text: ' Open Calculator and calculate 25 times 8. ', session_id: 'private' }))
+    expect(await t.action(api.voice.transcribe, { audio })).toEqual({ text: 'Open Calculator and calculate 25 times 8.' })
     const [url, init] = request.mock.calls[0]!
     expect(url).toBe('https://sync.assemblyai.com/v1/transcribe')
     expect(init).toMatchObject({

@@ -2,7 +2,7 @@ import type { Observation } from './types'
 
 export function verifyAppWindow(app: string, windows: { title: string }[]): string {
   const name = app.trim().toLowerCase()
-  const match = windows.find(w => w.title.split(' — ')[0].trim().toLowerCase() === name)
+  const match = windows.find(w => w.title.split(/\s+[-\u2014]\s+/)[0].trim().toLowerCase() === name)
   if (!name || !match) throw new Error(`No visible window belongs to "${app}".`)
   return `Verified "${match.title}" is visible.`
 }

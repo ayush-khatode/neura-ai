@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 import { generateExecutionPlan } from './core/planner.js'
 import { analyzeScreen } from './core/screenAnalyzer.js'
 import type { Surface, WorkflowDefinition } from './core/types'
-import { readEnvValue, transcribeViaConvex } from './core/voiceRouter.js'
+import { readEnvValue, transcribeViaConvex, transcribeWithGeminiAudio } from './core/voiceRouter.js'
 import { transcribeClip } from '../server/assemblyai.js'
 import { isVoiceClip } from '../src/wav.js'
 
@@ -35,53 +35,6 @@ function readConvexUrl(): string {
     process.env.VITE_CONVEX_URL?.trim() ||
     readEnvValue(path.resolve(repoRoot, '.env.local'), 'VITE_CONVEX_URL')
   )
-}
-
-async function transcribeWithGeminiAudio(audioBase64: string, apiKey: string): Promise<string> {
-  const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite']
-  let lastError = 'Gemini audio transcription failed.'
-  for (const model of models) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        signal: AbortSignal.timeout(25_000),
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: 'Transcribe the spoken audio verbatim as plain text. Return ONLY the spoken words with no quotes, labels, or commentary. If there is no intelligible speech, return an empty string.',
-                },
-                { inlineData: { mimeType: 'audio/wav', data: audioBase64 } },
-              ],
-            },
-          ],
-          generationConfig: { maxOutputTokens: 256 },
-        }),
-      },
-    )
-    if (res.status === 503 || res.status === 429) {
-      lastError = `Gemini audio service temporarily overloaded (HTTP ${res.status}).`
-      continue
-    }
-    if (!res.ok) {
-      throw new Error(`Gemini audio transcription failed (HTTP ${res.status}).`)
-    }
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>
-    }
-    const text = (data.candidates?.[0]?.content?.parts ?? [])
-      .filter((p) => !p.thought && typeof p.text === 'string')
-      .map((p) => p.text!.trim())
-      .join(' ')
-      .trim()
-    if (!text) throw new Error('No speech detected. Speak clearly and try again.')
-    return text
-  }
-  throw new Error(lastError)
 }
 
 function sanitizeErrorMessage(err: unknown, apiKey?: string): string {

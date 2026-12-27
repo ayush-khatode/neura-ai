@@ -233,7 +233,7 @@ function inferCategory(
   if (surface === 'folder' || /file|folder|doc|organize|pdf/i.test(lower)) return 'documents'
   if (/search|research|compare|keyboard|web|topic/i.test(lower)) return 'research'
   if (/code|repo|git|build|deploy|test/i.test(lower)) return 'development'
-  if (/sales|report|daily|email|meeting|checklist/i.test(lower)) return 'productivity'
+  if (/standup|report|daily|email|meeting|checklist/i.test(lower)) return 'productivity'
   return 'custom'
 }
 
@@ -1199,10 +1199,10 @@ export const CURATED_WORKFLOWS: WorkflowDefinition[] = [
     source: 'template',
   },
   {
-    id: 'tpl-sales-summary',
-    name: 'Daily Sales Report Checklist',
+    id: 'tpl-standup-brief',
+    name: 'Daily Engineering Standup Brief',
     description:
-      'Verify the daily sales dashboard is open, confirm summary export parameters with human approval, and verify the preview output.',
+      'Verify the sprint board is open, confirm summary parameters with human approval, and verify the standup preview output.',
     surface: 'browser',
     targetUrl: '',
     category: 'productivity',
@@ -1215,49 +1215,49 @@ export const CURATED_WORKFLOWS: WorkflowDefinition[] = [
     ],
     variables: [
       {
-        key: 'region',
-        label: 'Sales region',
-        defaultValue: 'North America',
-        description: 'Region included in the daily sales report',
+        key: 'team',
+        label: 'Team or squad',
+        defaultValue: 'Core Platform',
+        description: 'Team included in the daily engineering standup brief',
       },
     ],
     steps: [
       {
-        id: 'sales-input',
+        id: 'standup-input',
         kind: 'input',
-        title: 'Report scope',
-        description: 'Confirm the region parameter for the daily sales summary.',
+        title: 'Brief scope',
+        description: 'Confirm the team parameter for the daily standup brief.',
         position: { x: 60, y: 120 },
       },
       {
-        id: 'sales-condition',
+        id: 'standup-condition',
         kind: 'condition',
-        title: 'Check dashboard loaded',
-        description: 'Ensure the Sales view is currently visible before proceeding.',
-        condition: 'Sales',
+        title: 'Check sprint board loaded',
+        description: 'Ensure the Sprint view is currently visible before proceeding.',
+        condition: 'Sprint',
         position: { x: 320, y: 120 },
       },
       {
-        id: 'sales-approval',
+        id: 'standup-approval',
         kind: 'approval',
-        title: 'Approve summary preview',
-        description: 'Confirm generating the daily sales summary preview.',
+        title: 'Approve standup preview',
+        description: 'Confirm generating the daily standup brief preview.',
         position: { x: 580, y: 120 },
       },
       {
-        id: 'sales-preview',
+        id: 'standup-preview',
         kind: 'action',
         title: 'Generate preview',
-        description: 'Click Preview summary for {{region}}.',
+        description: 'Click Preview summary for {{team}}.',
         actionKind: 'click',
         targetLabel: 'Preview summary',
         position: { x: 840, y: 120 },
       },
       {
-        id: 'sales-verify',
+        id: 'standup-verify',
         kind: 'verify',
-        title: 'Verify report summary',
-        description: 'Confirm Summary is visible in the report output.',
+        title: 'Verify standup summary',
+        description: 'Confirm Summary is visible in the brief output.',
         expectedText: 'Summary',
         position: { x: 1100, y: 120 },
       },

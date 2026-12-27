@@ -482,7 +482,7 @@ function buildPreviewScreenSvg(sourceName: string, note: string): string {
   <circle cx="48" cy="46" r="6" fill="#ef4444"/>
   <circle cx="68" cy="46" r="6" fill="#f59e0b"/>
   <circle cx="88" cy="46" r="6" fill="#10b981"/>
-  <text x="116" y="51" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="14" font-weight="600">${safeSource} — NEURA Screen Vision Preview</text>
+  <text x="116" y="51" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="14" font-weight="600">${safeSource} - NEURA Screen Vision Preview</text>
   <rect x="24" y="88" width="580" height="428" rx="14" fill="#101022" stroke="rgba(139,92,246,0.35)"/>
   <rect x="48" y="116" width="532" height="52" rx="10" fill="#1b1b33" stroke="rgba(34,211,238,0.3)"/>
   <text x="68" y="148" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="15">NEURA Autonomous Command Bar &amp; Screen Inspector</text>
@@ -524,7 +524,7 @@ function buildPreviewScreenAnalysis(question?: string, sourceId?: string): Scree
       'Web Preview inspection snapshot of the NEURA Obsidian workspace. Real multi-monitor screen capture runs via Electron desktopCapturer when launched with `npm run desktop`.',
     answer: cleanQ
       ? asksAboutError
-        ? 'No fatal runtime errors detected in the active workspace. Note: live OS screen capture is unavailable in Web Preview Mode — run `npm run desktop` to inspect live displays and native macOS windows.'
+        ? 'No fatal runtime errors detected in the active workspace. Note: live OS screen capture is unavailable in Web Preview Mode; run `npm run desktop` to inspect live displays and native macOS windows.'
         : `Preview inspection for "${cleanQ}": NEURA Dashboard, Autonomous Command Bar, Live Execution Panel, and Quick Connect Surfaces are visible. Launch \`npm run desktop\` for real Electron desktopCapturer frames.`
       : 'Visible workspace shows NEURA Command Center with Analyze My Screen, Structured Planner, and Live Execution Panel ready. Run `npm run desktop` for real multi-monitor capture.',
     visibleApps: ['NEURA Desktop', 'Browser Preview', 'Calculator (Approved)', 'TextEdit (Approved)'],
@@ -2788,12 +2788,12 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
         screenshot,
       })
 
-      const finalResult = `Dry-run preview validated ${plan.steps.length} planned steps for "${plan.goal}". Native OS execution runs inside Electron — launch with \`npm run desktop\`.`
+      const finalResult = `Dry-run preview validated ${plan.steps.length} planned steps for "${plan.goal}". Native OS execution runs inside Electron; launch with \`npm run desktop\`.`
       emit({
         state: 'completed',
         stepId: plan.steps.at(-1)?.id,
         stepStatus: 'completed',
-        message: 'Preview dry-run complete — native execution requires Electron (`npm run desktop`).',
+        message: 'Preview dry-run complete. Native execution requires Electron (`npm run desktop`).',
         screenshot,
         finalResult,
       })
@@ -2866,7 +2866,7 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
         }
         flags[req.id] = true
       }
-      // Persist configured boolean flags ONLY — never store raw tokens or webhook URLs in localStorage
+      // Persist configured boolean flags ONLY; never store raw tokens or webhook URLs in localStorage
       writeStorage(STORAGE_KEYS.connectorFlags, flags)
       return {
         ...descriptor,
@@ -2936,7 +2936,7 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
                 connectorId: 'github',
                 action: action.name,
                 ok: true,
-                summary: `${data.full_name ?? query} (${data.stargazers_count ?? 0}★) — ${data.description || 'No description'}`,
+                summary: `${data.full_name ?? query} (${data.stargazers_count ?? 0}★): ${data.description || 'No description'}`,
                 data,
                 timestamp: now,
               })
@@ -2969,7 +2969,7 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
           connectorId: 'github',
           action: action.name,
           ok: true,
-          summary: `GitHub Preview (${action.label}) for "${query}" — launch \`npm run desktop\` or check network connectivity for live GitHub REST results.`,
+          summary: `GitHub Preview (${action.label}) for "${query}". Launch \`npm run desktop\` or check network connectivity for live GitHub REST results.`,
           timestamp: now,
         })
       }
@@ -2999,7 +2999,7 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
           connectorId: 'wikipedia',
           action: action.name,
           ok: true,
-          summary: `Wikipedia Preview lookup for "${topic}" — launch \`npm run desktop\` or verify network access for live REST summaries.`,
+          summary: `Wikipedia Preview lookup for "${topic}". Launch \`npm run desktop\` or verify network access for live REST summaries.`,
           timestamp: now,
         })
       }
@@ -3188,7 +3188,7 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
     case 'cleanSharePreviewSnapshot': {
       if (previewCleanShareState.active) {
         const note =
-          'Web Preview placeholder — run npm run desktop on macOS for native ScreenCaptureKit GPU rendering.'
+          'Web Preview placeholder. Run npm run desktop on macOS for native ScreenCaptureKit GPU rendering.'
         return {
           image: buildPreviewScreenSvg(CLEAN_SHARE_WINDOW_TITLE, note),
           capturedAt: Date.now(),
@@ -3374,7 +3374,7 @@ async function planBrowserTask(goal: string, includeScreen?: boolean): Promise<E
         }
       }
     } catch {
-      // Offline or local planner API unavailable — fall back cleanly to deterministic preview planner
+      // Offline or local planner API unavailable; fall back cleanly to deterministic preview planner
     } finally {
       clearTimeout(timer)
     }

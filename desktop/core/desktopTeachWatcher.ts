@@ -173,11 +173,11 @@ function cleanPageTitle(title: string, appName: string): string {
 
   const suffixes = [
     ` - ${appName}`,
-    ` — ${appName}`,
+    ` \u2014 ${appName}`,
     ' - Google Chrome',
     ' - Brave',
     ' - Brave Browser',
-    ' — Safari',
+    ' \u2014 Safari',
     ' - Safari',
   ]
 

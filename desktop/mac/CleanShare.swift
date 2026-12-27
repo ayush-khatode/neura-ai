@@ -10,7 +10,7 @@ import ScreenCaptureKit
 // MARK: - Constants
 
 private let kHelperName = "neura-clean-share"
-private let kWindowTitle = "NEURA — Clean Share"
+private let kWindowTitle = "NEURA - Clean Share"
 private let kTargetFPS = 30
 private let kMaxCaptureEdge: Double = 2560.0
 private let kSnapshotMaxWidth = 480
@@ -271,7 +271,7 @@ func encodePixelBufferAsJPEGDataURL(_ pixelBuffer: CVPixelBuffer) -> String? {
 final class CleanShareCanvasView: NSView {
     let displayLayer = AVSampleBufferDisplayLayer()
     private let placeholderView = NSView()
-    private let titleLabel = NSTextField(labelWithString: "NEURA Clean Share — Waiting / Paused")
+    private let titleLabel = NSTextField(labelWithString: "NEURA Clean Share - Waiting / Paused")
     private let subtitleLabel = NSTextField(labelWithString: "Filtered display output will appear here once active.")
 
     override init(frame frameRect: NSRect) {
@@ -666,7 +666,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         let (outWindow, canvas) = ensureOutputWindow(displayWidth: initW, displayHeight: initH)
         canvas.flushVideoLayer()
         canvas.showPlaceholder(
-            title: "NEURA Clean Share — Waiting / Paused",
+            title: "NEURA Clean Share - Waiting / Paused",
             subtitle: "Initializing filtered ScreenCaptureKit stream…"
         )
         outWindow.orderFront(nil)
@@ -681,7 +681,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
             guard token == sessionToken else { return }
             let msg = "Unable to enumerate shareable content: \(error.localizedDescription)"
             canvas.showPlaceholder(
-                title: "Clean Share Interrupted — Output Paused for Safety",
+                title: "Clean Share Interrupted - Output Paused for Safety",
                 subtitle: msg
             )
             emitStatus(event: "error", reason: msg, error: msg)
@@ -703,7 +703,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         guard let targetDisplay = selectedDisplay else {
             let msg = "No active display available for Clean Share."
             canvas.showPlaceholder(
-                title: "Clean Share Interrupted — Output Paused for Safety",
+                title: "Clean Share Interrupted - Output Paused for Safety",
                 subtitle: msg
             )
             emitStatus(event: "error", reason: msg, error: msg)
@@ -773,7 +773,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         guard filterVerified else {
             let msg = "Could not verify NEURA window exclusion filter. Output paused for safety."
             canvas.showPlaceholder(
-                title: "Clean Share Interrupted — Output Paused for Safety",
+                title: "Clean Share Interrupted - Output Paused for Safety",
                 subtitle: msg
             )
             currentDisplayId = targetDisplay.displayID
@@ -848,7 +848,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
             let msg = "Failed to start Clean Share capture: \(error.localizedDescription)"
             canvas.flushVideoLayer()
             canvas.showPlaceholder(
-                title: "Clean Share Interrupted — Output Paused for Safety",
+                title: "Clean Share Interrupted - Output Paused for Safety",
                 subtitle: msg
             )
             isActive = false
@@ -932,7 +932,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         isActive = false
         await teardownStreamOnly()
         canvasView?.showPlaceholder(
-            title: "Clean Share Interrupted — Output Paused for Safety",
+            title: "Clean Share Interrupted - Output Paused for Safety",
             subtitle: reason
         )
         emitStatus(event: "interrupted", reason: reason, error: reason)
@@ -945,7 +945,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         await teardownStreamOnly()
 
         canvasView?.showPlaceholder(
-            title: "NEURA Clean Share — Waiting / Paused",
+            title: "NEURA Clean Share - Waiting / Paused",
             subtitle: reason ?? "Clean Share is stopped."
         )
 
@@ -1038,7 +1038,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         guard isActive else { return }
         interruptedBySleep = true
         Task { @MainActor in
-            await self.handleStreamInterrupted(reason: "System is going to sleep — Clean Share paused for safety.")
+            await self.handleStreamInterrupted(reason: "System is going to sleep; Clean Share paused for safety.")
         }
     }
 
@@ -1046,7 +1046,7 @@ final class CleanShareController: NSObject, NSWindowDelegate {
         guard interruptedBySleep || isActive else { return }
         interruptedBySleep = false
         Task { @MainActor in
-            await self.handleStreamInterrupted(reason: "System woke from sleep — restart Clean Share when ready.")
+            await self.handleStreamInterrupted(reason: "System woke from sleep; restart Clean Share when ready.")
         }
     }
 

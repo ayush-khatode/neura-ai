@@ -646,8 +646,11 @@ export async function decideNextVisionAction(input: DecideVisionActionInput): Pr
       if (status === 401 || status === 403) {
         throw new Error(`Gemini Vision authentication failed (HTTP ${status}). Check your API key.`)
       }
-      if ((status === 503 || status === 429) && i < candidates.length - 1 && !signal.aborted) {
-        lastError = new Error(`Gemini Vision overloaded (HTTP ${status}) on ${candidateModel}.`)
+      if ((status === 503 || status === 429 || status === 404) && i < candidates.length - 1 && !signal.aborted) {
+        lastError =
+          status === 404
+            ? new Error(`Gemini Vision model unavailable (HTTP 404) on ${candidateModel}.`)
+            : new Error(`Gemini Vision overloaded (HTTP ${status}) on ${candidateModel}.`)
         continue
       }
       throw new Error(`Gemini Vision request failed (HTTP ${status}).`)
@@ -987,7 +990,7 @@ export async function runVisionOperatorLoop(
       }
 
       // 5. VERIFY
-      emit(step, 'verifying', `Step ${step}/${maxSteps}: Verified ${action.action} — ${detail}`, {
+      emit(step, 'verifying', `Step ${step}/${maxSteps}: Verified ${action.action}: ${detail}`, {
         action: actionToExecute,
         scaledCoords,
         detail,

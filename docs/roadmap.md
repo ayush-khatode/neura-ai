@@ -1,6 +1,15 @@
-# Revised three-day sprint
+# NEURA Roadmap
 
-- Day 1 completed foundation work for sales teaching, versioned saves, scope isolation and transcription. Keep sales as an example. Use the remaining time for a standalone Mac panel, scoped tool contract and stop control.
-- Day 2 targets a complete observation, planning, action and verification cycle. Test a fresh browser task, approved file organization in a disposable folder, and explanation of a synthetic screen. Exercise mic denial, focus loss, provider failure, injection and cancellation. Require separate consent before any cloud image transfer.
-- Day 3 prioritizes signed-out demo checks, local setup, three repeated demonstrations and documented limitations. Spend spare time on teaching, correction, annotations and an additional app handoff, in that order. Do not count a provider or Mac integration as proven until exercised.
-- After the sprint, expand editable parameterized demonstrations, reusable memory, cross-application handoff, optional continuous conversation and local inference performance. Sign and notarize the app, review permissions and add Windows and Linux adapters. Keep accounts, external sends and unrestricted navigation out until appropriate safeguards are tested.
+Development milestones for NEURA ([https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)) by [@ayush-khatode](https://github.com/ayush-khatode).
+
+## Sprint Milestones
+
+- **Day 1 (Foundation):** Electron desktop shell, scoped tool contracts, versioned workflow storage, WAV/mic voice capture, and global emergency stop.
+- **Day 2 (Vision, Voice & Native Control):** Full observe, plan, act, and verify loop with Gemini Vision, AssemblyAI voice commands, native macOS window control, and explicit consent before sending any image to the cloud.
+- **Day 3 (Workflows, Privacy & Sync):** Playwright multi-tab browser automation, Teach Once recording and replay, visual Workflow Studio, Convex PrivateSync and Community Marketplace, macOS Privacy Mode and Clean Share, and documented limitations.
+
+## What's Next (Post-Sprint)
+
+- Code-signed and notarized macOS and Windows installers.
+- Live hardware verification for Windows and Linux native desktop drivers.
+- Multi-user OAuth accounts for shared workspaces and team workflow libraries.

@@ -87,6 +87,19 @@ describe('generateExecutionPlan', () => {
       query: 'GitHub',
       url: 'https://github.com',
     })
+
+    const youtubeTabPlan = await generateExecutionPlan({
+      goal: 'Open the Brave and open the new tab of YouTube.',
+      provider: 'direct',
+    })
+    expect(youtubeTabPlan.mode).toBe('desktop')
+    expect(youtubeTabPlan.steps.map((s) => s.tool)).toEqual(['open_app', 'browser_tab', 'verify'])
+    expect(youtubeTabPlan.steps[0]?.params).toEqual({ app: 'Brave Browser' })
+    expect(youtubeTabPlan.steps[1]?.params).toEqual({
+      app: 'Brave Browser',
+      query: 'YouTube',
+      url: 'https://www.youtube.com',
+    })
   })
 
   it('builds a 5-step verified Calculator plan for "Open Calculator and calculate 25 multiplied by 8"', async () => {
@@ -427,5 +440,70 @@ describe('generateExecutionPlan', () => {
     expect(summarizeIntoNotes.mode).toBe('desktop')
     expect(summarizeIntoNotes.steps).toHaveLength(6)
     expect(summarizeIntoNotes.steps[2]?.params).toEqual({ app: 'Notes' })
+  })
+
+  it('fails over across Gemini models on 503/404 and sanitizes null params and app aliases', async () => {
+    const calledUrls: string[] = []
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      calledUrls.push(String(input))
+      if (calledUrls.length === 1) {
+        return new Response('unavailable', { status: 404 })
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: '```json\n' + JSON.stringify({
+                      summary: 'Open Chrome and inspect release notes',
+                      mode: 'browser',
+                      steps: [
+                        {
+                          title: 'Launch browser',
+                          detail: 'Open Google Chrome',
+                          tool: 'open_app',
+                          params: { app: 'Chrome', extra: null },
+                          requiresApproval: true,
+                        },
+                      ],
+                    }) + '\n```',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }) as typeof fetch
+
+    const plan = await generateExecutionPlan({
+      goal: 'Browse the release notes and compare versions',
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      apiKey: 'AIza-test-key',
+    })
+
+    expect(calledUrls).toHaveLength(2)
+    expect(calledUrls[0]).toContain('gemini-2.5-flash')
+    expect(calledUrls[1]).toContain('gemini-3.5-flash-lite')
+    expect(plan.provider).toBe('gemini:gemini-3.5-flash-lite')
+    expect(plan.steps[0]?.params).toEqual({ app: 'Google Chrome' })
+  })
+
+  it('falls back to the local deterministic planner when all Gemini models fail transiently', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('overloaded', { status: 503 })) as typeof fetch
+
+    const plan = await generateExecutionPlan({
+      goal: 'Browse the release notes and compare versions',
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      apiKey: 'AIza-test-key',
+    })
+
+    expect(plan.provider).toBe('direct-fallback')
+    expect(plan.steps.length).toBeGreaterThan(0)
   })
 })

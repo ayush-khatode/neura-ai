@@ -197,7 +197,7 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: hideFromScreenShare ? 'Show NEURA in Screen Share' : 'Hide NEURA from Screen Share',
         subtitle: hideFromScreenShare
-          ? 'Currently hidden from ScreenCaptureKit shares — click to make visible'
+          ? 'Currently hidden from ScreenCaptureKit shares. Click to make visible'
           : 'Shield NEURA windows from macOS ScreenCaptureKit screen shares & recordings',
         keywords: 'privacy stealth hide share screen capture kit zoom meet',
         badge: {

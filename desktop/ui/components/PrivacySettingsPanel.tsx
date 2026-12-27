@@ -377,7 +377,7 @@ export function PrivacySettingsPanel({
                 ) : (
                   displays.map((display) => (
                     <option key={display.id} value={display.id}>
-                      {display.label} — {display.width}×{display.height} @{display.scaleFactor}x
+                      {display.label} - {display.width}×{display.height} @{display.scaleFactor}x
                       {display.isPrimary ? ' (Primary)' : ''}
                     </option>
                   ))
@@ -697,7 +697,7 @@ export function PrivacySettingsPanel({
               </div>
               <p className="muted-small mb-xs">
                 <code>BrowserWindow.setContentProtection(true)</code> (<code>NSWindowSharingNone</code>)
-                is best-effort on modern macOS ScreenCaptureKit — full-display captures in some meeting
+                is best-effort on modern macOS ScreenCaptureKit, so full-display captures in some meeting
                 apps may still include protected windows.
               </p>
               <p className="muted-small mb-0">

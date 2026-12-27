@@ -472,7 +472,7 @@ export class ConnectorRegistry {
         'github',
         action,
         true,
-        `${info.fullName} (★ ${info.stars}, forks ${info.forks}): ${info.description || 'No description'} — ${info.url}`,
+        `${info.fullName} (★ ${info.stars}, forks ${info.forks}): ${info.description || 'No description'} - ${info.url}`,
         info,
       )
     }

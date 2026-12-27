@@ -2,66 +2,140 @@
 
 **Teach Once. Automate Forever.**
 
-NEURA is an open-source desktop AI assistant for macOS inspired by Skydive AI, built for the [Build Break](https://buildbreak.sh) hackathon.
+Built by [@ayush-khatode](https://github.com/ayush-khatode) for the [Build Break](https://buildbreak.sh) hackathon.  
+Repo: [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)
 
-Most desktop "AI assistants" are just chatbots floating in a sidebar. NEURA actually sees what is on your screen, listens when you talk to it, clicks and types across apps with clear approval gates, and—most importantly—lets you demonstrate a repetitive task **once** so it can turn that demonstration into a reusable, parameterized workflow you can edit, schedule, or replay by voice.
+NEURA is an open-source desktop AI assistant for macOS (inspired by Skydive AI) that sees your screen, listens to voice commands, and automates repetitive tasks with clear approval gates. Instead of typing the same long prompt every day, you show NEURA a task once and it turns your demonstration into a reusable workflow you can edit, schedule, or replay by voice.
 
-![NEURA Desktop Dashboard](./docs/screenshots/dashboard.png)
+[![NEURA Full Feature Walkthrough Demo](./docs/demo/neura-demo.gif)](https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk)
 
-## Why I Built It
+**Watch the full demo video:** [Watch on Google Drive](https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk) · [Local MP4](./docs/demo/neura-demo.mp4)
 
-I kept running into two annoyances with desktop AI tools:
+*What the demo covers: Dashboard and planning, Teach Once and Workflow Studio, Screen Vision, Voice commands, Memory and Convex backup, Marketplace, Privacy Mode and Clean Share, the Cmd+K palette, and the Floating HUD.*
 
-1. **You have to re-prompt the same repetitive task every day.** Demonstrating a task once and letting the app extract variables (`{{query}}`, `{{limit}}`) into a visual workflow is way faster than writing brittle scripts or typing long prompts.
-2. **Screen sharing breaks the moment you open your AI assistant.** When you are in a Zoom, Google Meet, or Discord call, your assistant covers the screen share. NEURA uses Apple's native `ScreenCaptureKit` to render a separate **Clean Share** window (`NEURA — Clean Share`) with NEURA filtered out, so you can keep using the assistant locally while everyone else sees a clean desktop.
+## Why I Built NEURA
 
-## What Works Today
+Two things always frustrated me about desktop AI tools:
 
-- **Teach Once, Automate Forever (`desktop/browser/`, `desktop/core/workflowEngine.ts`, `desktop/core/desktopTeachWatcher.ts`, `desktop/ui/components/WorkflowCanvas.tsx`)**
-  Record a flow once in a live Playwright browser or passively across native macOS apps (`open_app`, `browser_tab`, `browser_search` — no keylogger, and password/banking pages are skipped). NEURA extracts reusable variables, lets you inspect or reorder steps in the visual **Workflow Studio**, dry-run them before touching anything live, roll back through version history, schedule them on an interval or daily time, or replay them by voice (*"Repeat Keyboard Research for wireless"*).
-- **Native macOS Control & Vision Drive (`desktop/mac/WindowDriver.swift`, `desktop/core/visionOperator.ts`, `desktop/main.ts`)**
-  A compiled Swift helper (`desktop/mac/neura-window`) drives clicks, typing, shortcuts, scrolling, and frontmost window checks natively via CoreGraphics and Accessibility. **Vision Drive** runs an Observe → Decide → Safety Gate → Act → Verify loop with a transparent click-through **Screen Spotlight** (`desktop/core/spotlight.ts`) showing where NEURA is about to click.
-- **Privacy Mode & Native Clean Share (`desktop/mac/CleanShare.swift`, `desktop/core/privacyMode.ts`, `desktop/ui/components/PrivacySettingsPanel.tsx`)**
-  Uses Apple's `ScreenCaptureKit` (`SCContentFilter` + 30 FPS GPU `AVSampleBufferDisplayLayer`) to render a filtered display window (`NEURA — Clean Share`) excluding NEURA's PIDs and itself (no infinite mirror). Includes best-effort `setContentProtection(true)` across assistant windows, adjustable HUD opacity, notification muting during presentations, and customizable `⌘⇧P` / `⌘⇧H` / `⌘⇧S` shortcuts.
-- **Live Screen Vision (`desktop/core/screenAnalyzer.ts`, `desktop/ui/liveScreen.ts`)**
-  Opt-in in-memory `<video>` screen sharing (never saved to disk) with one-click **Analyze My Screen**, perceptual-diff **Live Vision Watch** (skips unchanged frames), and structured screen observations via Gemini Vision (`gemini-3.5-flash-lite` with automatic `503`/`429` failover) or local Ollama Vision (`desktop/core/ollamaDiscovery.ts`).
-- **Voice Commands & Opt-In Wake-Word (`server/assemblyai.ts`, `convex/voice.ts`, `desktop/core/voiceRouter.ts`, `desktop/core/wakeWord.ts`)**
-  Push-to-talk audio transcription through AssemblyAI (`universal-3-6-pro`), smart intent routing, spoken responses with instant barge-in, and an off-by-default `"Hey NEURA"` listener.
-- **Safety, Memory, Convex PrivateSync & Community Marketplace (`convex/neura.ts`, `desktop/core/memoryStore.ts`, `desktop/core/privateSync.ts`, `desktop/core/telemetry.ts`)**
-  Four operational modes (**Dry-Run**, **Guide**, **Background**, **Drive**), global Emergency Stop (`ESC×2` or `⌘⇧⎋`), secret-blocking local memory, review-before-transfer Convex cloud backup, a Convex-backed Community Marketplace with 1–5 star ratings and inspect-before-import checks, a `⌘K` Command Palette, circuit breaker health diagnostics, and opt-in secret-scrubbed Sentry telemetry.
-- **Hosted Sales Workspace Demo (`src/`, `convex/workflows.ts`)**
-  The Day 1 web demo and public landing page (`landing.html`) remain intact alongside the desktop app.
+1. **You have to explain the same task over and over.** Showing an app what to do once and having it pull out variables like `{{query}}` and `{{limit}}` into a visual workflow is much faster than writing brittle scripts or re-prompting every morning.
+2. **Opening your AI assistant ruins your screen share.** On Zoom, Google Meet, or Discord, your assistant window pops up right on top of what everyone else is watching. NEURA uses Apple's native ScreenCaptureKit to open a separate **Clean Share** window (`NEURA - Clean Share`) with NEURA filtered out, so you can keep using the assistant privately while your audience sees a clean desktop.
 
-## Screenshots
+## Features Explained Simply
 
-| Teach & Visual Workflow Studio (Dry-Run Preview) | Privacy Mode & Native macOS Clean Share |
+### 1. Dashboard & Operational Modes
+The Dashboard is your home base. Type or speak what you want done, review the step-by-step plan NEURA builds, and pick how much control you want to give it:
+
+- **Dry-Run:** NEURA builds and previews the plan without clicking or changing anything on your machine. Great for checking a new task first.
+- **Guide:** NEURA suggests each step and waits for your approval before acting.
+- **Background:** NEURA runs safe browser and folder steps quietly in the background without taking over your cursor.
+- **Drive (plus Hands-Free):** NEURA takes active control to click, type, and navigate across apps, pausing on sensitive steps unless you turn on Hands-Free mode.
+
+### 2. Teach Once, Automate Forever & Workflow Studio
+Stop repeating the same clicks every week. Open **Teach & Studio** and either:
+
+- **Record it once:** Click **Start Recording** and do the task in NEURA's built-in Playwright browser or across your native macOS apps (NEURA tracks safe actions like opening apps, tabs, and searches, never keylogs passwords, and automatically skips login or banking pages).
+- **Or type one sentence:** Use **Prompt to Workflow** to describe what you want in plain English.
+
+NEURA turns your recording or sentence into a reusable workflow with smart variables (like `{{query}}` or `{{limit}}`). Inside the visual **Workflow Studio**, you can drag to reorder steps, run a safe **Dry-Run Preview**, roll back through automatic **Version History**, schedule it on an interval or daily time, or replay it later by voice with a brand-new topic (for example: *"Repeat Keyboard Research for wireless"*).
+
+### 3. Screen Vision (Analyze My Screen & Live Vision Watch)
+NEURA can look at your screen only when you turn it on. The live screen feed stays strictly in memory and is never saved to disk.
+
+- **Analyze My Screen:** Click once and NEURA reads what is open on your screen and gives you structured suggestions using Gemini Vision (with automatic failover if a model is busy) or a local Ollama Vision model.
+- **Live Vision Watch:** Keeps an eye on your screen in the background and only analyzes frames when something actually changes, saving API calls and battery.
+
+### 4. Voice Commands, Continuous Auto-Listen & Follow-Up Context
+- **Push-to-Talk:** Click **Speak** on the Dashboard, Voice Console, or Floating HUD to talk instead of typing. AssemblyAI (`universal-3-6-pro`) transcribes your voice and routes it straight to screen Q&A (*"What is on my screen?"*), app actions, or saved workflow replays.
+- **Continuous Hands-Free Mode (Auto-Listen):** Click **Auto-Listen** next to **Speak** (or in the Voice Console / Floating HUD) so NEURA keeps listening after finishing each task, even while Brave or another app is in front of it. It automatically pauses while running a task or speaking back, then resumes listening right away without you coming back to NEURA or clicking Speak again.
+- **Multi-Turn Follow-Up Context:** NEURA remembers the browser and site you just opened. For example, say *"Open Brave and open the new tab YouTube"*, wait for YouTube to open, and then simply say *"Search lofi beats"* or *"Search a specific video React 19 tutorial"* without switching back to NEURA. Say *"Stop listening"* (or hit Emergency Stop) anytime to turn the mic off.
+- **Optional "Hey NEURA" Wake-Word:** Turn on the opt-in wake-word listener in Voice Console (off by default) if you prefer triggering commands with *"Hey NEURA ..."*.
+
+### 5. Vision Drive & Screen Spotlight
+When NEURA needs to click or type in a native macOS app, it uses a compiled Swift helper (`neura-window`) through an Observe -> Decide -> Safety Gate -> Act -> Verify loop. Before clicking anything on your desktop, a transparent click-through **Screen Spotlight** highlights the exact spot on your screen so you always know what NEURA is about to touch.
+
+### 6. Privacy Mode & Clean Share
+Keep NEURA open and usable while sharing your screen on a call. NEURA's native **Clean Share** window (`NEURA - Clean Share`) streams your desktop at 30 FPS with all NEURA windows filtered out. You also get one-hotkey window hiding, adjustable Floating HUD transparency, and presentation notification muting. See the full compatibility table and setup guide below.
+
+### 7. Memory, Private Cloud Backup (Convex) & Community Marketplace
+- **Memory:** NEURA remembers your preferences (like your favorite browser or research format) and shows **Applied Memory** chips on every plan so you can see why it made a choice. It automatically blocks passwords, API keys, and other secrets from ever being saved.
+- **Private Cloud Backup (Convex):** Everything stays local on your machine by default. If you turn on cloud sync, NEURA shows you a full diff preview before uploading anything, and any restored memories stay unapproved until you review them.
+- **Community Marketplace:** Browse workflows shared by other users, check 1-to-5 star ratings, and inspect every step and permission in a review drawer before importing anything into your workspace.
+
+### 8. Activity & Health, Cmd+K Palette, Floating HUD & Emergency Stop
+- **Activity & Health:** A clean audit log (with secrets scrubbed out) plus circuit-breaker health checks for every service.
+- **Cmd+K Command Palette:** Press `Cmd+K` anywhere in the app to jump to a tab, run a saved workflow, or trigger a quick action from your keyboard.
+- **Floating Companion HUD:** Press `Cmd+Shift+Space` to summon a compact, always-on-top mini window over your other apps.
+- **Emergency Stop:** Tap `ESC` twice (`ESC x2`) or press `Cmd+Shift+Esc` at any moment to immediately cancel active runs, stop voice playback, and pause automation.
+
+## Clean Share: Supported Laptops & How to Use It
+
+Clean Share uses Apple's native `ScreenCaptureKit` to open a clean copy of your display (`NEURA - Clean Share`) with all NEURA windows removed, so you can keep using NEURA locally during a presentation without anyone else seeing it.
+
+### Laptop Compatibility
+
+| Laptop / OS | Clean Share Support | Details |
+| --- | --- | --- |
+| **Apple Silicon Macs (M1, M2, M3, M4)** on **macOS 14 Sonoma or newer** | **Supported** | Native 30 FPS GPU window via ScreenCaptureKit. Built and tested on Apple Silicon. |
+| **Intel Macs** on **macOS 14 Sonoma or newer** | **Supported (Universal Build)** | Supported via the universal macOS build (`npm run package:mac`), though not yet live-tested on a physical Intel Mac. |
+| **Older Macs (macOS 13 Ventura or earlier)** | **Not supported** | Apple's ScreenCaptureKit filtering APIs require macOS 14+. Instant hide (`Cmd+Shift+H`) still works. |
+| **Windows & Linux laptops** | **Not supported yet** | Clean Share is macOS-only for now because it relies on Apple ScreenCaptureKit. The NEURA UI, Workflow Studio, Playwright browser automation, and instant hide (`Ctrl+Shift+H`) all work on Windows and Linux. |
+
+```mermaid
+flowchart LR
+  Desktop["Your Mac Desktop"] --> Local["Your Screen (NEURA stays visible and interactive)"]
+  Desktop --> SCK["Apple ScreenCaptureKit (filters out NEURA windows)"]
+  SCK --> CleanWin["Shareable Window: NEURA - Clean Share (30 FPS)"]
+  CleanWin --> Meet["Zoom / Google Meet / Discord / Teams / OBS"]
+```
+
+### How to Use Clean Share in Zoom, Google Meet, Discord, Teams, or OBS
+
+1. Open **Settings -> Privacy Mode & Clean Share** (or press **`Cmd+Shift+S`**).
+2. If macOS asks for **Screen Recording** permission, turn it on in **System Settings -> Privacy & Security -> Screen Recording**, then **quit and restart NEURA** so macOS applies the permission.
+3. Choose the display you want to present and click **Start Clean Share**. A separate window titled **`NEURA - Clean Share`** will open.
+4. In **Zoom, Google Meet, Discord, Microsoft Teams, or OBS**, click **Share Screen** and pick **Share Window** (do **not** pick *Entire Screen*), then select **`NEURA - Clean Share`**.
+5. Keep using NEURA's Dashboard, Floating HUD (`Cmd+Shift+Space`), or `Cmd+K` palette on your Mac as usual. Your audience only sees your clean desktop.
+
+### Privacy Shortcuts
+- **`Cmd+Shift+S`** - Start or stop Clean Share
+- **`Cmd+Shift+H`** (or **`Ctrl+Shift+H`** on Windows/Linux) - Instantly hide or bring back all NEURA windows
+- **`Cmd+Shift+P`** - Toggle Privacy Mode (`setContentProtection` across assistant windows)
+
+### Honest macOS Privacy Notes
+- On macOS 14 and 15+, Apple's `setContentProtection(true)` flag is best-effort only: modern entire-screen sharing in Chrome, Zoom, or OBS can ignore it. Always use **Clean Share** (window share) or **`Cmd+Shift+H`** when you need reliable privacy.
+- If Screen Recording permission is turned off, a monitor disconnects, or filtering cannot be verified, `neura-clean-share` pauses and shows a neutral placeholder screen instead of leaking an unfiltered view.
+- Clean Share's compiled Swift binary, display picker, and exclusion filter have been tested locally on Apple Silicon (macOS arm64). You should do a quick test call on your own meeting app before presenting live.
+
+## App Screenshots
+
+| Main Dashboard & Plan Review | Teach Once & Visual Workflow Studio |
 | --- | --- |
-| ![NEURA Workflow Studio](./docs/screenshots/workflow-studio.png) | ![NEURA Privacy Mode & Clean Share](./docs/screenshots/privacy-mode.png) |
+| ![NEURA Desktop Dashboard](./docs/screenshots/dashboard.png) | ![NEURA Workflow Studio](./docs/screenshots/workflow-studio.png) |
 
-| Screen Vision & Smart Diff Live Watch | Voice Console & Opt-In Wake-Word |
+| Privacy Mode & Native Clean Share | Screen Vision & Live Watch |
 | --- | --- |
-| ![NEURA Screen Vision](./docs/screenshots/screen-vision.png) | ![NEURA Voice Console](./docs/screenshots/voice-console.png) |
+| ![NEURA Privacy Mode & Clean Share](./docs/screenshots/privacy-mode.png) | ![NEURA Screen Vision](./docs/screenshots/screen-vision.png) |
 
-| Memory & Review-Before-Transfer Convex Backup | Community Marketplace (Inspect & 1–5 Star Rating) |
+| Voice Console & Optional Wake-Word | Memory & Private Cloud Backup (Convex) |
 | --- | --- |
-| ![NEURA Memory & Private Backup](./docs/screenshots/memory-backup.png) | ![NEURA Community Marketplace](./docs/screenshots/marketplace.png) |
+| ![NEURA Voice Console](./docs/screenshots/voice-console.png) | ![NEURA Memory & Private Backup](./docs/screenshots/memory-backup.png) |
 
-| Activity Audit Log & Circuit Breaker Health | Raycast-Style `⌘K` Command Palette |
+| Community Marketplace (Ratings & Inspect) | Activity Log & System Health |
 | --- | --- |
-| ![NEURA Activity & System Health](./docs/screenshots/activity-health.png) | ![NEURA Command Palette](./docs/screenshots/command-palette.png) |
+| ![NEURA Community Marketplace](./docs/screenshots/marketplace.png) | ![NEURA Activity & System Health](./docs/screenshots/activity-health.png) |
 
-| Always-On-Top Floating Assistant HUD |
-| :---: |
-| ![NEURA Floating Overlay HUD](./docs/screenshots/floating-overlay.png) |
+| Cmd+K Command Palette | Floating Companion HUD |
+| --- | --- |
+| ![NEURA Command Palette](./docs/screenshots/command-palette.png) | ![NEURA Floating Overlay HUD](./docs/screenshots/floating-overlay.png) |
 
 ## Getting Started
 
-### What You Need
+### Requirements
 - **Node.js 24+** and **npm**
-- **macOS 14+** for the native Swift helpers (`neura-window` and `neura-clean-share`). The Playwright browser, Workflow Studio, folder driver, and UI also run cross-platform.
+- **macOS 14+** for the native Swift helpers (`neura-window` and `neura-clean-share`). The Playwright browser, Workflow Studio, folder tools, and UI also run on Windows and Linux.
 - **Python 3.9+** (optional, only if you want to run `runtime/local_engine.py`).
 
-### Run the Desktop App
+### Clone & Launch the Desktop App
 
 ```sh
 git clone https://github.com/ayush-khatode/neura-ai
@@ -70,20 +144,20 @@ npm ci
 npm run desktop
 ```
 
-That compiles the two Swift helpers (`desktop/mac/neura-window` and `desktop/mac/neura-clean-share`), builds the Electron main/preload bundles and React UI, and launches the app.
+This compiles the two native macOS Swift helpers (`desktop/mac/neura-window` and `desktop/mac/neura-clean-share`), builds the Electron main/preload bundles and React UI, and opens NEURA.
 
-### Environment Variables (Optional)
+### Optional API Keys
 
-Copy `.env.example` to `.env.local` (gitignored), or paste your keys inside **Settings** where Electron encrypts them in the macOS Keychain via `safeStorage`:
+Copy `.env.example` to `.env.local` (gitignored), or paste your keys directly inside **Settings** (Electron encrypts them in your OS keychain via `safeStorage`):
 
-- `VITE_CONVEX_URL` / `CONVEX_DEPLOYMENT` — Connects live Convex PrivateSync backup, Marketplace, and server-side actions.
-- `GEMINI_API_KEY` — Enables Gemini Vision and LLM action planning.
-- `ASSEMBLYAI_API_KEY` — Enables push-to-talk speech-to-text.
-- `SENTRY_DSN` — Optional, off by default; turns on secret-scrubbed error reporting.
+- `VITE_CONVEX_URL` / `CONVEX_DEPLOYMENT`: Connects live Convex PrivateSync backup, Community Marketplace, and backend actions.
+- `GEMINI_API_KEY`: Enables Gemini Vision screen analysis and AI action planning.
+- `ASSEMBLYAI_API_KEY`: Enables push-to-talk voice transcription.
+- `SENTRY_DSN`: Optional and off by default. Turns on secret-scrubbed crash reporting.
 
-If you leave all API keys blank, NEURA still works locally using the Switchboard sandbox browser, Workflow Studio, Teach & Replay, local memory, and Local Inspector.
+You do **not** need any API keys just to try NEURA. Leaving them blank still lets you use the built-in Switchboard demo browser, Workflow Studio, Teach & Replay, local Memory, and Local Inspector.
 
-### Run the Hosted Web Demo + Convex (Optional)
+### Run the Web Landing Page + Convex Dev (Optional)
 
 ```sh
 npx convex dev   # Terminal 1
@@ -97,57 +171,32 @@ npm run package:mac   # macOS .dmg / .zip via electron-builder.yml
 npm run package:win   # Windows NSIS / portable via electron-builder.yml
 ```
 
-*Note: `electron-builder.yml` is set up for macOS and Windows, and the desktop bundle plus Swift helpers have been built and verified locally on macOS arm64. Signed/notarized `.dmg` and Windows `.exe` builds have not been run in CI yet.*
+*Note: `electron-builder.yml` is configured for macOS and Windows, and the desktop bundle plus Swift helpers have been built and verified locally on Apple Silicon macOS. Signed/notarized `.dmg` and Windows `.exe` installers have not been built in CI yet.*
 
-## Tests & Checks
+## Tests & Verification
 
 ```sh
-npm run build           # TypeScript check + web & landing page build
+npm run build           # TypeScript check + web and landing page build
 npm run build:desktop   # macOS Swift helpers + Electron main/preload + Desktop UI
-npm test                # 41 Vitest suites (270 tests)
+npm test                # 39 Vitest suites (259 tests)
 npm run test:py         # 7 Python loopback runtime tests
-npm run verify          # 8-point release & secret-hygiene pre-flight check
+npm run verify          # 8-point release and secret-hygiene check
 ```
-
-## Using Clean Share in Meetings (macOS)
-
-```mermaid
-flowchart LR
-  Desktop["Your Mac Desktop"] --> Local["Local Display (NEURA stays visible & interactive)"]
-  Desktop --> SCK["ScreenCaptureKit (excludes NEURA PIDs & Clean Share window)"]
-  SCK --> CleanWin["Shareable Window: NEURA — Clean Share (30 FPS GPU)"]
-  CleanWin --> Meet["Google Meet / Zoom / Discord / Teams / OBS"]
-```
-
-1. Open **Settings → Privacy Mode & Clean Share** (or press **`⌘⇧S`**).
-2. Grant **Screen Recording** permission in macOS System Settings if prompted, then restart the app.
-3. Pick the display you want to present and click **Start Clean Share**. A separate window named **`NEURA — Clean Share`** opens.
-4. In Google Meet, Zoom, Discord, Teams, or OBS, choose **Share Window** (not *Entire Screen*) and pick **`NEURA — Clean Share`**.
-
-### Privacy Shortcuts
-- **`⌘⇧P`** — Toggle Privacy Mode (`setContentProtection` across assistant windows)
-- **`⌘⇧H`** — Instantly hide or bring back all NEURA windows
-- **`⌘⇧S`** — Start or stop Clean Share
-
-### Honest macOS Notes
-- On macOS 14/15+, `setContentProtection(true)` (`NSWindowSharingNone`) is best-effort only: modern ScreenCaptureKit entire-screen sharing in Chrome, Zoom, or OBS can ignore it. Use **Clean Share** (window share) or **`⌘⇧H`** when you need reliable privacy.
-- If Screen Recording is revoked, a monitor disconnects, or filtering cannot be verified, `neura-clean-share` pauses and shows a neutral placeholder instead of leaking an unfiltered screen.
-- Clean Share's compiled Swift binary, display enumeration, and filter pipeline are tested locally on macOS arm64; live testing across every third-party meeting app (Meet, Zoom, Teams, Discord, OBS) should be verified on your own accounts.
 
 ## Known Limitations
 
-- macOS **Screen Recording**, **Accessibility**, **Microphone**, and **Automation** permissions must be granted manually in System Settings (and Electron restarted after granting Screen Recording).
-- Signed/notarized `.dmg` installers and native Windows/Linux runs have not been verified on physical Windows/Linux machines yet.
+- macOS **Screen Recording**, **Accessibility**, **Microphone**, and **Automation** permissions must be granted manually in System Settings (and Electron needs a restart after enabling Screen Recording).
+- Signed/notarized `.dmg` installers and physical Windows/Linux machine runs have not been verified yet.
 - Multi-user OAuth login is not wired yet; Convex data isolation currently uses SHA-256 session tokens and local PBKDF2 pairing codes.
 
 ## Links & Docs
 
-- **GitHub Repo:** https://github.com/ayush-khatode/neura-ai
-- **Author:** https://github.com/ayush-khatode
-- [BUILDBREAK.md](./BUILDBREAK.md) — Which Build Break partners NEURA uses and where
-- [hackathon.md](./hackathon.md) — Chronological Build Break build log
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, module map, and security boundaries
-- [PROGRESS.md](./PROGRESS.md) — Day-by-day progress log with code screenshots
-- [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) — 3-minute live demo walkthrough
-- [CONTRIBUTING.md](./CONTRIBUTING.md) — Local dev setup and PR checklist
-- [SECURITY.md](./SECURITY.md) — Security model and reporting
+- **GitHub Repo:** [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)
+- **Author:** [@ayush-khatode](https://github.com/ayush-khatode)
+- [BUILDBREAK.md](./BUILDBREAK.md) - Which Build Break partners NEURA uses and where
+- [hackathon.md](./hackathon.md) - Chronological Build Break build log
+- [ARCHITECTURE.md](./ARCHITECTURE.md) - System design, module map, and security boundaries
+- [PROGRESS.md](./PROGRESS.md) - Day-by-day build progress with code screenshots
+- [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) - 3-minute live demo walkthrough
+- [CONTRIBUTING.md](./CONTRIBUTING.md) - Local dev setup and PR checklist
+- [SECURITY.md](./SECURITY.md) - Security model and reporting

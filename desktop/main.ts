@@ -105,7 +105,7 @@ import type {
   WorkflowStep,
   WorkspaceProfile,
 } from './core/types'
-import { readEnvValue, transcribeViaConvex } from './core/voiceRouter'
+import { readEnvValue, transcribeViaConvex, transcribeWithGeminiAudio } from './core/voiceRouter'
 import {
   CURATED_WORKFLOWS,
   WorkflowStore,
@@ -1590,6 +1590,7 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      backgroundThrottling: false,
       preload: join(__dirname, 'preload.cjs'),
     },
   })
@@ -1759,7 +1760,7 @@ function createTray(): void {
       icon.setTemplateImage(true)
     }
     const tray = new Tray(icon)
-    tray.setToolTip('NEURA — Autonomous Desktop Assistant')
+    tray.setToolTip('NEURA - Autonomous Desktop Assistant')
     if (process.platform === 'darwin') {
       tray.setTitle('NEURA')
     }
@@ -2084,7 +2085,7 @@ async function captureInMemoryScreen(sourceId?: string): Promise<{
 
   const thumbSize = selected.thumbnail.getSize()
 
-  // Strictly in-memory data URL — never saved to disk.
+  // Strictly in-memory data URL; never saved to disk.
   return {
     id: selected.id,
     name: selected.name,
@@ -2144,8 +2145,23 @@ async function captureAndAnalyzeScreen(params: {
   } catch (err) {
     if (usesGemini) {
       healthMonitor.recordFailure('gemini', err)
+      if (!params.signal?.aborted) {
+        // Fall back gracefully to Local Inspector when Gemini Vision fails (e.g. quota, overload, network)
+        analysis = await analyzeScreen({
+          sourceName: captured.name,
+          image: captured.imageDataUrl,
+          question: params.question,
+          controls,
+          visibleText,
+          provider: 'direct',
+          signal: params.signal,
+        })
+      } else {
+        throw err
+      }
+    } else {
+      throw err
     }
-    throw err
   }
 
   if (params.question && SPOTLIGHT_QUESTION_PATTERN.test(params.question)) {
@@ -2346,29 +2362,35 @@ async function switchOrOpenMacBrowserTab(
   const script =
     appName === 'Safari' ? MAC_SAFARI_TAB_SCRIPT : MAC_CHROMIUM_TAB_SCRIPT(appName)
 
-  const output = await new Promise<string>((resolve, reject) => {
-    execFile(
-      '/usr/bin/osascript',
-      ['-e', script, '--', query],
-      { timeout: 6_000, maxBuffer: 512 * 1024 },
-      (err, stdout, stderr) => {
-        if (err) {
-          const raw = `${stderr || err.message || ''}`
-          if (/not authorized|assistive|automation|-1743/i.test(raw)) {
-            reject(
-              new Error(
-                `macOS Automation permission is required to switch tabs in ${appName}. Allow NEURA/Electron in System Settings → Privacy & Security → Automation.`,
-              ),
-            )
+  let output = ''
+  let scriptErr: Error | null = null
+  try {
+    output = await new Promise<string>((resolve, reject) => {
+      execFile(
+        '/usr/bin/osascript',
+        ['-e', script, '--', query],
+        { timeout: 6_000, maxBuffer: 512 * 1024 },
+        (err, stdout, stderr) => {
+          if (err) {
+            const raw = `${stderr || err.message || ''}`
+            if (/not authorized|assistive|automation|-1743/i.test(raw)) {
+              reject(
+                new Error(
+                  `macOS Automation permission is required to switch tabs in ${appName}. Allow NEURA/Electron in System Settings → Privacy & Security → Automation.`,
+                ),
+              )
+              return
+            }
+            reject(new Error(`Unable to inspect tabs in ${appName}.`))
             return
           }
-          reject(new Error(`Unable to inspect tabs in ${appName}.`))
-          return
-        }
-        resolve(stdout.trim())
-      },
-    )
-  })
+          resolve(stdout.trim())
+        },
+      )
+    })
+  } catch (err) {
+    scriptErr = err instanceof Error ? err : new Error(`Unable to inspect tabs in ${appName}.`)
+  }
 
   if (output.startsWith('FOUND:')) {
     const title = output.slice('FOUND:'.length).trim() || query
@@ -2383,6 +2405,10 @@ async function switchOrOpenMacBrowserTab(
       })
     })
     return `Opened ${fallbackUrl} in ${appName}.`
+  }
+
+  if (scriptErr) {
+    throw scriptErr
   }
 
   const openList = output.startsWith('NOT_FOUND:') ? output.slice('NOT_FOUND:'.length).trim() : ''
@@ -3256,8 +3282,8 @@ async function executePlanRun(
             if (foreground?.appName.toLowerCase() !== openedApp.toLowerCase()) {
               throw new Error(`Bring ${openedApp} to the foreground to verify the result.`)
             }
-            const windows = (await listWindows()).filter(w => w.title.split(' — ')[0] === openedApp)
-            const target = windows.find(w => w.title === openedApp + ' — ' + foreground.windowTitle)
+            const windows = (await listWindows()).filter(w => w.title.split(' - ')[0] === openedApp)
+            const target = windows.find(w => w.title === openedApp + ' - ' + foreground.windowTitle)
               ?? (windows.length === 1 ? windows[0] : undefined)
             if (!target) throw new Error(`Select the ${openedApp} window to verify the result.`)
             if (expectedText && foreground.windowTitle.toLowerCase().includes(expectedText.toLowerCase())) {
@@ -3960,7 +3986,7 @@ async function runVisionOperatorTask(params: {
       onEvent: (evt) => {
         const stepId = evt.step > 0 ? `vision-step-${evt.step}` : undefined
         const actionDetail = evt.action
-          ? `${evt.action.action}${evt.action.targetLabel ? ` → ${evt.action.targetLabel}` : ''}${evt.detail ? ` — ${evt.detail}` : ''}`
+          ? `${evt.action.action}${evt.action.targetLabel ? ` → ${evt.action.targetLabel}` : ''}${evt.detail ? `: ${evt.detail}` : ''}`
           : evt.detail
 
         const stateMap: Record<typeof evt.phase, { plan: ExecutionState; step: PlanStepStatus; update: Update['phase'] }> = {
@@ -4472,6 +4498,11 @@ async function handleRequest(req: Request): Promise<unknown> {
         } catch (err) {
           if (usesGemini) {
             healthMonitor.recordFailure('gemini', err)
+            return analyzeScreen({
+              ...req.frame,
+              question: req.question,
+              provider: 'direct',
+            })
           }
           throw err
         }
@@ -4844,6 +4875,9 @@ async function handleRequest(req: Request): Promise<unknown> {
       }
       const key = getAssemblyKey()
       const convexUrl = getConvexUrl()
+      const geminiKey = getGeminiKey()
+      let lastErr: unknown = null
+
       if (key) {
         const startedAt = Date.now()
         try {
@@ -4852,10 +4886,11 @@ async function handleRequest(req: Request): Promise<unknown> {
           return { text }
         } catch (err) {
           healthMonitor.recordFailure('assemblyai', err)
-          if (!convexUrl) throw err
+          lastErr = err
+          if (!convexUrl && !geminiKey) throw err
         }
       }
-      if (convexUrl) {
+      if (convexUrl && !(lastErr instanceof Error && /no speech detected/i.test(lastErr.message))) {
         const startedAt = Date.now()
         try {
           const text = await transcribeViaConvex(audio, convexUrl)
@@ -4863,11 +4898,30 @@ async function handleRequest(req: Request): Promise<unknown> {
           return { text }
         } catch (err) {
           healthMonitor.recordFailure('assemblyai', err)
+          lastErr = err
+          if (!geminiKey) throw err
+        }
+      }
+      if (geminiKey) {
+        const startedAt = Date.now()
+        try {
+          const text = await transcribeWithGeminiAudio(audio, geminiKey, {
+            model: storedConfig.provider === 'gemini' ? storedConfig.model : undefined,
+          })
+          healthMonitor.recordSuccess('gemini', Date.now() - startedAt)
+          return { text }
+        } catch (err) {
+          healthMonitor.recordFailure('gemini', err)
+          // Preserve a clear "No speech detected" message if both services heard silence
+          if (lastErr instanceof Error && /no speech detected/i.test(lastErr.message)) {
+            throw lastErr
+          }
           throw err
         }
       }
+      if (lastErr) throw lastErr
       throw new Error(
-        'Configure an AssemblyAI API key in Settings or set VITE_CONVEX_URL in .env.local to enable voice transcription.',
+        'Configure an AssemblyAI API key, Gemini API key, or VITE_CONVEX_URL in .env.local to enable voice transcription.',
       )
     }
 
@@ -5336,7 +5390,7 @@ app.whenReady().then(async () => {
       const firstIssue = parsed.error.issues[0]
       const issuePath = firstIssue?.path?.length ? firstIssue.path.join('.') : 'payload'
       throw new Error(
-        `Invalid IPC request (${kind}): ${issuePath} — ${firstIssue?.message ?? 'schema mismatch'}.`,
+        `Invalid IPC request (${kind}): ${issuePath}: ${firstIssue?.message ?? 'schema mismatch'}.`,
       )
     }
     try {

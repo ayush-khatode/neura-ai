@@ -15,10 +15,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('screenAnalyzer — local-inspector mode', () => {
+describe('screenAnalyzer - local-inspector mode', () => {
   it('answers "Where is the Search button?" using provided controls', async () => {
     const result = await analyzeScreen({
-      sourceName: 'Browser Tab — Docs',
+      sourceName: 'Browser Tab - Docs',
       image: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
       question: 'Where is the Search button?',
       controls: sampleControls,
@@ -27,7 +27,7 @@ describe('screenAnalyzer — local-inspector mode', () => {
     })
 
     expect(result.provider).toBe('local-inspector')
-    expect(result.sourceName).toBe('Browser Tab — Docs')
+    expect(result.sourceName).toBe('Browser Tab - Docs')
     expect(result.answer).toContain('Search')
     expect(result.answer).toContain('button')
     expect(result.answer).toMatch(/Gemini Vision|Ollama/i)
@@ -60,7 +60,7 @@ describe('screenAnalyzer — local-inspector mode', () => {
 
   it('detects errors, visible apps, and concrete suggested actions locally', async () => {
     const result = await analyzeScreen({
-      sourceName: 'VS Code — build.ts',
+      sourceName: 'VS Code - build.ts',
       image: '',
       question: 'Explain this error',
       controls: [{ id: 'e1', role: 'alert', label: 'Build Failed' }],
@@ -79,7 +79,7 @@ describe('screenAnalyzer — local-inspector mode', () => {
   })
 })
 
-describe('screenAnalyzer — Gemini Vision mode', () => {
+describe('screenAnalyzer - Gemini Vision mode', () => {
   it('sends x-goog-api-key header, parses structured JSON, and clamps confidence to 0..1', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toContain('generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent')
@@ -238,7 +238,7 @@ describe('screenAnalyzer — Gemini Vision mode', () => {
   })
 })
 
-describe('screenAnalyzer — Ollama mode', () => {
+describe('screenAnalyzer - Ollama mode', () => {
   it('rejects cloud-named Ollama models without calling fetch', async () => {
     const fetchMock = vi.fn()
     globalThis.fetch = fetchMock as typeof fetch

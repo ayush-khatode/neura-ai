@@ -114,31 +114,49 @@ async function post(url: string, body: object, signal: AbortSignal, key?: string
   }
 }
 
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim()
+  const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+  return fenceMatch ? fenceMatch[1]!.trim() : trimmed
+}
+
 function proposal(content: string, context: Context): Action {
   let raw: unknown
   try {
-    raw = JSON.parse(content)
+    raw = JSON.parse(stripJsonCodeFences(content))
   } catch {
     throw new Error('Expected one JSON action from the model.')
   }
   return validateAction(raw, context)
 }
 
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+] as const
+
 const geminiResponse = z.object({
   candidates: z.array(z.object({
-    finishReason: z.literal('STOP'),
-    content: z.object({ parts: z.array(z.object({ text: z.string(), thought: z.boolean().optional() })) }),
-  })).length(1),
+    finishReason: z.string().optional(),
+    content: z.object({
+      parts: z.array(z.object({ text: z.string().optional(), thought: z.boolean().optional() })),
+    }),
+  })).min(1),
 })
 
 export function gemini(key: string, model = 'gemini-3.5-flash-lite'): Provider {
   if (!key.trim()) throw new Error('Configure a Gemini key first.')
-  if (!/^gemini-[a-zA-Z0-9._-]{1,96}$/.test(model)) throw new Error('Invalid Gemini model name.')
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
+  const primaryModel = model.trim()
+  if (!/^gemini-[a-zA-Z0-9._-]{1,96}$/.test(primaryModel)) throw new Error('Invalid Gemini model name.')
+  const candidates = [
+    primaryModel,
+    ...GEMINI_FALLBACK_MODELS.filter((m) => m !== primaryModel),
+  ]
   return {
     async next(context, signal) {
       const image = context.observation.image
-      const data = await post(url, {
+      const body = {
         systemInstruction: { parts: [{ text: system }] },
         contents: [{
           role: 'user',
@@ -152,12 +170,44 @@ export function gemini(key: string, model = 'gemini-3.5-flash-lite'): Provider {
           responseJsonSchema: schemaFor(context.surface),
           maxOutputTokens: 4096,
         },
-      }, AbortSignal.any([signal, AbortSignal.timeout(45_000)]), key.trim())
+      }
+      let data: unknown
+      let lastErr: unknown
+      for (let i = 0; i < candidates.length; i++) {
+        const candidateModel = candidates[i]!
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent`
+        try {
+          data = await post(
+            url,
+            body,
+            AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+            key.trim(),
+          )
+          break
+        } catch (err) {
+          lastErr = err
+          if (signal.aborted) throw err
+          const msg = err instanceof Error ? err.message : ''
+          const isRetryable = /\b(503|429|404)\b|timed out/i.test(msg)
+          if (!isRetryable || i === candidates.length - 1) {
+            throw err
+          }
+        }
+      }
+      if (data === undefined) {
+        throw lastErr instanceof Error ? lastErr : new Error('Gemini request failed.')
+      }
       const result = geminiResponse.safeParse(data)
       if (!result.success) throw new Error('Gemini did not return a complete action.')
-      const parts = result.data.candidates[0]!.content.parts.filter(part => !part.thought)
-      if (parts.length !== 1) throw new Error('Expected one Gemini action.')
-      return proposal(parts[0]!.text, context)
+      const candidate = result.data.candidates[0]!
+      if (candidate.finishReason && candidate.finishReason !== 'STOP') {
+        throw new Error('Gemini did not return a complete action.')
+      }
+      const textParts = candidate.content.parts
+        .filter((part) => !part.thought && typeof part.text === 'string' && part.text.trim().length > 0)
+        .map((part) => part.text!.trim())
+      if (textParts.length === 0) throw new Error('Expected one Gemini action.')
+      return proposal(textParts.join('\n'), context)
     },
   }
 }

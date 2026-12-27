@@ -347,7 +347,7 @@ export function MemoryDashboard({
 
         {config.memorySettings.localOnly ? (
           <p className="muted-copy">
-            Local-only storage is ON — workflows and memories stay strictly on this device. Turn off
+            Local-only storage is ON, so workflows and memories stay strictly on this device. Turn off
             Local-only above to review and back up to Convex.
           </p>
         ) : (

@@ -590,7 +590,7 @@ export function WorkflowCanvas({
         setDryRunIndex(null)
         setDryRunComplete(true)
         onNotify(
-          `Dry-run complete (${stepsSnapshot.length} steps simulated — no browser or OS actions executed).`,
+          `Dry-run complete (${stepsSnapshot.length} steps simulated; no browser or OS actions executed).`,
           'success',
         )
         return
@@ -1546,7 +1546,7 @@ export function WorkflowCanvas({
                           {entry.summary}
                         </strong>
                         {entry.detail && (
-                          <span className="muted-small">— {entry.detail}</span>
+                          <span className="muted-small">- {entry.detail}</span>
                         )}
                       </div>
                       <span className={`pill ${isCurrent ? 'pill-violet' : 'pill-emerald'}`}>
@@ -1817,7 +1817,7 @@ export function WorkflowCanvas({
                         </button>
                       </div>
                       <label className="field compact">
-                        <span>{v.label} — Runtime Value</span>
+                        <span>{v.label} - Runtime Value</span>
                         <input
                           className="text-input compact"
                           value={variableValues[v.key] ?? v.defaultValue}

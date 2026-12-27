@@ -42,7 +42,7 @@ function createMockBrowserDriver(): BrowserDriver & { actSpy: ReturnType<typeof 
   }
 }
 
-describe('Hybrid Execution Engine — selectExecutionEngine', () => {
+describe('Hybrid Execution Engine: selectExecutionEngine', () => {
   it('prefers DOM-first Playwright when surface is browser or goal involves web automation', () => {
     const bySurface = selectExecutionEngine({
       goal: 'Click the submit button',

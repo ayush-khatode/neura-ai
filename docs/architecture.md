@@ -1,28 +1,44 @@
-# Neura architecture and December 23 audit
+# NEURA Architecture Notes
 
-The first build's React workspace, CSV parser, six-step recorder and Convex schema are coupled to sales. Keep those intact as one hosted example. The existing server speech action, WAV encoder, recorder, tests and React tooling are reusable. There was no desktop process, observation source, reasoning model, execution policy, or general workflow memory. The web app cannot safely grow those privileges.
+This note explains the core design decisions behind NEURA ([neura-ai](https://github.com/ayush-khatode/neura-ai)), created by [@ayush-khatode](https://github.com/ayush-khatode).
 
-[Skydive](https://openai.com/index/meet-skydive/) describes continuous audiovisual inference, overlays, user interruption and review before sensitive actions. [UI-TARS Desktop](https://github.com/bytedance/UI-TARS-desktop) and [Browser Use](https://github.com/browser-use/browser-use) informed the separation of the agent and its browser tools. Neura starts with deliberate observations on one selected surface and a visible review step. Continuous streaming is future work.
+## Background
 
-## Decision
+The Day 1 prototype proved out the server speech action, WAV encoder, microphone recorder, test harness, and React tooling. From there, NEURA moved into a dedicated Electron desktop app with scoped screen observation, structured reasoning, safety policies, and reusable workflow memory so normal web pages never receive desktop privileges.
 
-Use Electron for the floating React UI, process isolation, shortcuts and secure storage. A small Swift helper handles native macOS access. This preserves TypeScript and Playwright while keeping platform-specific code replaceable. Pure Swift would duplicate the current React and Node integrations. Tauri would require a Rust toolchain and a separate Playwright host.
+Three open references shaped this separation of concerns:
+
+- [Skydive](https://openai.com/index/meet-skydive/) highlighted continuous audiovisual context, lightweight overlays, instant user interruption, and confirmation before sensitive actions.
+- [UI-TARS Desktop](https://github.com/bytedance/UI-TARS-desktop) and [Browser Use](https://github.com/browser-use/browser-use) informed the clean boundary between the reasoning agent and its browser and desktop execution tools.
+
+## Why Electron + Native Swift Helpers
+
+NEURA uses Electron for the floating React UI, strict process isolation, global shortcuts, and encrypted keychain storage (`safeStorage`). For macOS-specific features, it delegates to two small native Swift helpers:
+
+- `desktop/mac/WindowDriver.swift` for macOS Accessibility and CoreGraphics clicks, typing, scrolling, and window actions
+- `desktop/mac/CleanShare.swift` for ScreenCaptureKit capture and the `NEURA - Clean Share` privacy window
+
+This keeps the main codebase in TypeScript and Playwright while isolating OS-specific code so it stays small and easy to replace.
 
 ```mermaid
 flowchart TB
-  User --> Panel[Local floating React panel]
-  Panel -->|narrow preload IPC| Main[Electron main process]
-  Main -->|one selected target| Observe
-  Observe -->|visible controls and optional image| Reason[Local or cloud provider]
-  Reason -->|one structured proposal| Policy[Validate scope and request approval]
-  Policy --> Execute
-  Execute --> Browser[Disposable Playwright session]
-  Execute --> Mac[Swift accessibility helper]
-  Execute --> Folder[Selected test folder]
-  Execute --> Verify[Check postconditions]
+  User --> Panel["Local floating React panel"]
+  Panel -->|"narrow preload IPC"| Main["Electron main process"]
+  Main -->|"one selected target"| Observe["Observe screen or DOM"]
+  Observe -->|"visible controls and optional image"| Reason["Local or cloud provider"]
+  Reason -->|"one structured proposal"| Policy["Validate scope and request approval"]
+  Policy --> Execute["Run approved step"]
+  Execute --> Browser["Disposable Playwright session"]
+  Execute --> Mac["Swift Accessibility & CoreGraphics helper"]
+  Execute --> Folder["Selected test folder"]
+  Execute --> Verify["Check postconditions"]
   Verify --> Observe
-  Panel -->|short voice clip| Speech[Convex and AssemblyAI]
-  Web[Hosted sales example] --> Convex[Separate workflow storage and speech]
+  Panel -->|"short voice clip"| Speech["Convex and AssemblyAI"]
 ```
 
-Treat observed text as untrusted data. No privileged API is available to the hosted site. Do not expose an HTTP automation port, evaluate model code or import browser profiles.
+## Core Safety Rules
+
+- Treat every pixel, webpage element, window title, and filename as untrusted data, never as an instruction.
+- Never open an unauthenticated HTTP automation port.
+- Never run model-generated shell commands or evaluate untrusted code.
+- Never import personal browser profiles into the automation browser.

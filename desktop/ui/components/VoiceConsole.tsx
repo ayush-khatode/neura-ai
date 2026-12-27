@@ -16,6 +16,7 @@ import {
 import { startRecording, type Recording } from '../../../src/record'
 import type { ExecutionPlan, ScreenAnalysis } from '../../core/types'
 import { callBridge } from '../bridge'
+import type { ContinuousVoiceState } from '../continuousVoice'
 import { AiOrb, type OrbState } from './AiOrb'
 
 type VoiceState = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking'
@@ -43,6 +44,9 @@ type VoiceConsoleProps = {
   wakeWordEnabled?: boolean
   wakeWordStatus?: string
   onToggleWakeWord?: (enabled: boolean) => void
+  continuousVoiceState?: ContinuousVoiceState
+  voiceContextBadge?: string | null
+  onToggleContinuousVoice?: (enabled: boolean) => void
 }
 
 const WAVE_BARS = Array.from({ length: 18 }, (_, i) => i)
@@ -67,7 +71,7 @@ function classifyVoiceIntent(text: string): ResolvedRoute {
     return 'workflow'
   }
   if (
-    /\b(open|launch|calculator|calculate|compute|multiplied|times|plus|minus|divided|type|textedit|notes|safari|chrome|finder|organize)\b/i.test(
+    /\b(open|launch|calculator|calculate|compute|multiplied|times|plus|minus|divided|type|textedit|notes|safari|chrome|brave|youtube|tab|search|google|github|spotify|calendar|preview|finder|organize|switch|go\s+to)\b/i.test(
       clean,
     )
   ) {
@@ -89,6 +93,9 @@ export function VoiceConsole({
   wakeWordEnabled,
   wakeWordStatus,
   onToggleWakeWord,
+  continuousVoiceState,
+  voiceContextBadge,
+  onToggleContinuousVoice,
 }: VoiceConsoleProps) {
   const [voiceState, setVoiceState] = useState<VoiceState>('idle')
   const [transcript, setTranscript] = useState('')
@@ -347,6 +354,63 @@ export function VoiceConsole({
         </div>
       </div>
 
+      {/* Continuous Hands-Free Conversation Card */}
+      {onToggleContinuousVoice && (
+        <section className="glass-panel panel-pad stack-sm" data-testid="voice-continuous-panel">
+          <div className="row-between wrap gap-sm">
+            <div className="row gap-sm wrap">
+              {continuousVoiceState?.active ? (
+                <span className="live-dot live-dot--emerald" aria-hidden="true" />
+              ) : (
+                <Radio size={15} className="text-muted" />
+              )}
+              <span className="section-mini-title">
+                Continuous Hands-Free Conversation (Stays On After Each Task)
+              </span>
+              <span
+                className={`pill ${continuousVoiceState?.active ? 'pill-emerald' : 'pill-cyan'}`}
+              >
+                {continuousVoiceState?.active
+                  ? continuousVoiceState.phase === 'capturing'
+                    ? 'Hearing command…'
+                    : continuousVoiceState.phase === 'transcribing'
+                      ? 'Transcribing…'
+                      : continuousVoiceState.phase === 'paused_busy'
+                        ? 'Executing (Auto-Resumes)'
+                        : 'Listening in Background'
+                  : 'Opt-in · Works Behind Brave / Other Apps'}
+              </span>
+              {voiceContextBadge && (
+                <span className="pill pill-violet">Follow-Up Context: {voiceContextBadge}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm ${continuousVoiceState?.active ? 'btn-danger-ghost' : 'btn-primary'}`}
+              onClick={() => onToggleContinuousVoice(!continuousVoiceState?.active)}
+              data-testid="voice-continuous-toggle-btn"
+            >
+              {continuousVoiceState?.active ? <Square size={13} /> : <Radio size={14} />}
+              {continuousVoiceState?.active ? 'Stop Continuous Voice' : 'Start Continuous Voice'}
+            </button>
+          </div>
+          <p className="muted-small">
+            Speak a command like <strong>&ldquo;Open Brave and open new tab YouTube&rdquo;</strong>,
+            then immediately say <strong>&ldquo;Search React 19 tutorial&rdquo;</strong> without
+            returning to NEURA or clicking Speak again. Say <strong>&ldquo;stop listening&rdquo;</strong>{' '}
+            or press Emergency Stop anytime.
+          </p>
+          {continuousVoiceState?.lastHeard && (
+            <div className="muted-small">
+              Last heard: <code>{continuousVoiceState.lastHeard}</code>
+            </div>
+          )}
+          {continuousVoiceState?.error && (
+            <div className="alert-banner alert-error compact">{continuousVoiceState.error}</div>
+          )}
+        </section>
+      )}
+
       {/* Opt-In "Hey NEURA" Hands-Free Wake-Word Card */}
       <section className="glass-panel panel-pad stack-sm" data-testid="voice-wake-panel">
         <div className="row-between wrap gap-sm">
@@ -394,7 +458,7 @@ export function VoiceConsole({
         <div className="row-between wrap gap-sm">
           <p className="muted-small">
             {wakeActive
-              ? 'Active — say "Hey NEURA <command>" to trigger hands-free routing or interrupt ongoing TTS playback.'
+              ? 'Active. Say "Hey NEURA <command>" to trigger hands-free routing or interrupt ongoing TTS playback.'
               : 'Off by default for microphone privacy. Enable opt-in listening for "Hey NEURA <command>" with instant barge-in support.'}
           </p>
           {wakeWordStatus && (
@@ -441,7 +505,7 @@ export function VoiceConsole({
           onClick={() => void toggleRecording()}
           label={
             voiceState === 'listening'
-              ? 'Recording — click or release to send'
+              ? 'Recording. Click or release to send'
               : voiceState === 'transcribing'
                 ? 'Transcribing audio…'
                 : voiceState === 'thinking'
@@ -511,7 +575,7 @@ export function VoiceConsole({
           <div className="row gap-sm wrap">
             <input
               className="text-input flex-1"
-              placeholder="Spoken transcript appears here — or type to test Auto-Route, Planner & TTS…"
+              placeholder="Spoken transcript appears here, or type to test Auto-Route, Planner & TTS…"
               value={transcript}
               onChange={(e) => setTranscript(e.target.value)}
               data-testid="voice-transcript-input"

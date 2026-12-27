@@ -38,7 +38,7 @@ export function extractWakeCommand(transcript: string): WakeCommandMatch {
     const wakePhrase = match[1].trim()
     const matchEnd = match.index + match[0].length
     const rawAfter = trimmed.slice(matchEnd)
-    const command = rawAfter.replace(/^[\s,:;.\-–—!?]+/, '').trim()
+    const command = rawAfter.replace(/^[\s,:;.\-\u2013\u2014!?]+/, '').trim()
     return {
       matched: true,
       wakePhrase,
@@ -121,7 +121,7 @@ export class VadStateMachine {
         return this.lastEvent
       }
 
-      // Transient noise below minSpeechMs — reset to idle
+      // Transient noise below minSpeechMs; reset to idle
       this.phase = 'idle'
       this.speechStartAt = null
       this.silenceStartAt = null

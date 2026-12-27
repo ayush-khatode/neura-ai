@@ -79,7 +79,7 @@ body,
   overflow: hidden;
 }
 
-/* Crisp Sentence-Case Headings — Zero Retro Uppercase */
+/* Crisp Sentence-Case Headings (No Uppercase Transform) */
 h1,
 h2,
 h3,

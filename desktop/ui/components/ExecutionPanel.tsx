@@ -558,8 +558,8 @@ export function ExecutionPanel({
                 className="muted-small"
                 style={{ maxWidth: 320, lineHeight: 1.55, margin: 0 }}
               >
-                Enter a goal and click <strong>Plan</strong> — or{' '}
-                <strong>Analyze My Screen</strong> — to inspect every step before running.
+                Enter a goal and click <strong>Plan</strong>, or{' '}
+                <strong>Analyze My Screen</strong>, to inspect every step before running.
               </p>
             </div>
           ) : (
@@ -659,7 +659,7 @@ export function ExecutionPanel({
               {errorMessage && <p className="exec-error-text">{errorMessage}</p>}
               {retryingSteps.map((s) => (
                 <p key={`retry-${s.id}`} className="muted-small">
-                  Step {s.index} ({s.title}) — retries: {s.retries ?? 1}
+                  Step {s.index} ({s.title}): retries {s.retries ?? 1}
                 </p>
               ))}
               {failedSteps.map((s) => (

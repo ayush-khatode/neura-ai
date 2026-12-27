@@ -146,7 +146,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     tab: 'Dashboard & Live Execution',
     tag: 'Live Operator',
     title: 'Dashboard & Live Execution',
-    windowLabel: 'NEURA Desktop — Dashboard & Live Execution Panel',
+    windowLabel: 'NEURA Desktop - Dashboard & Live Execution Panel',
     image: './screenshots/dashboard.png',
     alt: 'NEURA Dashboard showing command composer, mode switcher, and staged four-step execution plan awaiting approval',
     caption:
@@ -157,7 +157,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     tab: 'Teach & Workflow Studio',
     tag: 'Teach Once',
     title: 'Teach & Workflow Studio',
-    windowLabel: 'NEURA Desktop — Teach & Workflow Studio',
+    windowLabel: 'NEURA Desktop - Teach & Workflow Studio',
     image: './screenshots/workflow-studio.png',
     alt: 'NEURA Teach & Workflow Studio showing Demonstration Recorder, visual node graph, and step inspector',
     caption:
@@ -168,7 +168,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     tab: 'Floating Companion HUD',
     tag: 'Companion HUD',
     title: 'Floating Companion HUD',
-    windowLabel: 'NEURA Companion — Floating Overlay HUD',
+    windowLabel: 'NEURA Companion - Floating Overlay HUD',
     image: './screenshots/floating-overlay.png',
     alt: 'NEURA Floating Companion HUD overlay displaying live execution progress, See Screen, Teach, voice input, and Emergency Stop',
     caption:
@@ -180,7 +180,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     tab: 'Memory & Convex Backup',
     tag: 'Privacy First',
     title: 'Memory & Convex Backup',
-    windowLabel: 'NEURA Desktop — Memory & Convex Private Backup',
+    windowLabel: 'NEURA Desktop - Memory & Convex Private Backup',
     image: './screenshots/memory-backup.png',
     alt: 'NEURA Persistent Memory view showing secret guard, local-only storage toggle, approved preferences, and Convex private cloud backup',
     caption:
@@ -191,7 +191,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     tab: 'Community Marketplace',
     tag: 'Audited Import',
     title: 'Community Marketplace',
-    windowLabel: 'NEURA Desktop — Community Marketplace Audit',
+    windowLabel: 'NEURA Desktop - Community Marketplace Audit',
     image: './screenshots/marketplace.png',
     alt: 'NEURA Community Marketplace modal displaying required permissions, bound variables, and full step audit before importing',
     caption:
@@ -229,7 +229,7 @@ const CAPABILITIES: Capability[] = [
     title: 'Think',
     subtitle: '6-Agent Orchestrator + Vision Drive Computer Operator',
     description:
-      'Coordinates planning, perception, verification, and safety agents — falling back to Vision Drive whenever complex native or web UIs lack clean selectors.',
+      'Coordinates planning, perception, verification, and safety agents, falling back to Vision Drive whenever complex native or web UIs lack clean selectors.',
     icon: <Cpu />,
   },
   {
@@ -326,7 +326,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
     if (onOpenWorkspace) {
       onOpenWorkspace()
     } else {
-      window.location.href = './index.html'
+      window.location.href = './app/'
     }
   }
 
@@ -387,7 +387,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
             </a>
             <button type="button" className="nl-btn nl-btn-accent" onClick={openDemo}>
               <Play />
-              Try Web Demo
+              Web Preview
             </button>
           </div>
         </div>
@@ -416,7 +416,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
 
               <div className="nl-hero-ctas">
                 <button type="button" className="nl-btn nl-btn-primary" onClick={openDemo}>
-                  Launch Live Web Demo
+                  Launch Web Preview
                   <ArrowRight />
                 </button>
                 <a
@@ -456,7 +456,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                   <span className="nl-dot-max" />
                 </span>
                 <span className="nl-window-title">
-                  NEURA Desktop — Dashboard &amp; Live Execution Panel
+                  NEURA Desktop - Dashboard &amp; Live Execution Panel
                 </span>
                 <span className="nl-window-status">Verified Capture</span>
               </div>
@@ -477,8 +477,8 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
               <span className="nl-eyebrow">01 · Interactive App Showcase</span>
               <h2 className="nl-section-title">Real surfaces. Zero mockups.</h2>
               <p className="nl-section-lead">
-                Inspect five high-DPI captures directly from the running NEURA desktop application
-                — from staged command execution and Teach-Once visual graphs to the floating HUD
+                Inspect five high-DPI captures directly from the running NEURA desktop application,
+                from staged command execution and Teach-Once visual graphs to the floating HUD
                 and audited Marketplace imports.
               </p>
             </div>
@@ -610,7 +610,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                     <h3>Zero Arbitrary Shell Execution</h3>
                     <p>
                       Every desktop and browser action flows through typed, permission-checked
-                      Playwright and Swift CoreGraphics primitives — never arbitrary shell command
+                      Playwright and Swift CoreGraphics primitives, never arbitrary shell command
                       execution.
                     </p>
                   </div>
@@ -651,8 +651,8 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                     <h3>Global Emergency Stop</h3>
                     <p>
                       Press <span className="nl-kbd">⌘⇧⎋</span> or double-tap{' '}
-                      <span className="nl-kbd">ESC×2</span> from any window — or click the
-                      persistent crimson Stop button — to freeze active automation immediately.
+                      <span className="nl-kbd">ESC×2</span> from any window, or click the
+                      persistent crimson Stop button, to freeze active automation immediately.
                     </p>
                   </div>
                 </div>
@@ -668,8 +668,8 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
               <span className="nl-eyebrow">04 · Open-Source Stack</span>
               <h2 className="nl-section-title">Built in the open. Verifiable end to end.</h2>
               <p className="nl-section-lead">
-                Every layer of NEURA — from the Swift CoreGraphics bridge and Playwright browser
-                controller to the Convex realtime sync backend — is inspectable and MIT licensed.
+                Every layer of NEURA, from the Swift CoreGraphics bridge and Playwright browser
+                controller to the Convex realtime sync backend, is inspectable and MIT licensed.
               </p>
             </div>
 
@@ -694,17 +694,17 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                   <NeuralOrbEmblem variant="cta" />
                 </div>
                 <div className="nl-cta-copy">
-                  <span className="nl-eyebrow">Interactive Browser Sandbox</span>
-                  <h2>Experience Teach-Once in your browser.</h2>
+                  <span className="nl-eyebrow">Interactive Browser Preview</span>
+                  <h2>Explore NEURA Studio in your browser.</h2>
                   <p>
-                    Try the live Convex-backed Sales Workspace demo right now — record a six-step
-                    workflow, test voice capture, and save your recipe in seconds.
+                    Open the interactive NEURA web preview right now to try the Teach &amp; Workflow
+                    Studio dry-run, ⌘K Command Palette, Memory guardrails, and Privacy Mode UI.
                   </p>
                 </div>
               </div>
               <div className="nl-cta-actions">
                 <button type="button" className="nl-btn nl-btn-primary" onClick={openDemo}>
-                  Launch Live Web Demo
+                  Launch Web Preview
                   <ArrowRight />
                 </button>
                 <a
@@ -731,7 +731,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
 
           <div className="nl-footer-links">
             <button type="button" className="nl-footer-link" onClick={openDemo}>
-              Live Web Demo
+              Web Preview
             </button>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">
               GitHub

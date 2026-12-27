@@ -66,11 +66,11 @@ describe('WorkflowScheduler & computeNextRunAt', () => {
 
     const created = first.save(
       {
-        workflowId: 'tpl-sales-summary',
-        workflowName: 'Daily Sales Report Checklist',
+        workflowId: 'tpl-standup-brief',
+        workflowName: 'Daily Engineering Standup Brief',
         mode: 'daily',
         dailyTime: '11:30',
-        variables: { region: 'North America' },
+        variables: { team: 'Core Platform' },
         enabled: true,
       },
       t0,
@@ -88,8 +88,8 @@ describe('WorkflowScheduler & computeNextRunAt', () => {
     // Reload in a brand-new scheduler instance
     const reloaded = new WorkflowScheduler(storePath)
     expect(reloaded.list()).toHaveLength(1)
-    expect(reloaded.list()[0].workflowName).toBe('Daily Sales Report Checklist')
-    expect(reloaded.list()[0].variables).toEqual({ region: 'North America' })
+    expect(reloaded.list()[0].workflowName).toBe('Daily Engineering Standup Brief')
+    expect(reloaded.list()[0].variables).toEqual({ team: 'Core Platform' })
 
     // Toggle off and verify persistence
     const disabled = reloaded.toggle(created.id, false, t0 + 5_000)
