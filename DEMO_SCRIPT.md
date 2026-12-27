@@ -1,7 +1,9 @@
 # NEURA: 3-Minute Live Demo Script
 
-**Tagline:** *Teach Once. Automate Forever.*  
+**Tagline:** *Analyze. Teach Once. Automate Forever.*  
 **Author:** [@ayush-khatode](https://github.com/ayush-khatode)  
+**Live Site:** [https://neura-desktop.vercel.app](https://neura-desktop.vercel.app)  
+**Recorded Demo:** [Watch on Google Drive](https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk)  
 **Repository:** [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)
 
 This is a simple, timed walkthrough for showing NEURA live in 3 minutes: Clean Share privacy on macOS, voice + screen understanding, Teach Once & Replay with a new topic, and safety + Convex sync.

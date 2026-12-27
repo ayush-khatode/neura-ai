@@ -1,10 +1,12 @@
 # NEURA: Build Progress
 
-**Tagline:** Teach Once. Automate Forever.  
+**Tagline:** Analyze. Teach Once. Automate Forever.  
 **Author:** [@ayush-khatode](https://github.com/ayush-khatode)  
+**Live Site:** [https://neura-desktop.vercel.app](https://neura-desktop.vercel.app)  
+**Demo Video:** [Watch on Google Drive](https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk)  
 **Repository:** [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)  
-**Last Updated:** 2026-12-26  
-**Status:** Days 1-7, Skydive Parity, and macOS Privacy Mode complete and tested
+**Last Updated:** 2026-12-27  
+**Status:** Days 1-7, Skydive Parity, macOS Privacy Mode, and Vercel landing deployment complete and tested
 
 ## Day-by-Day Build Log
 

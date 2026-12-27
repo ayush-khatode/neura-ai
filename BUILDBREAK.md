@@ -1,8 +1,10 @@
 # NEURA: Build Break Partners & Sponsors
 
-- **Project:** NEURA (*Teach Once. Automate Forever.*)
+- **Project:** NEURA (*Analyze. Teach Once. Automate Forever.*)
 - **Event:** Build Break (https://buildbreak.sh)
 - **Author:** [@ayush-khatode](https://github.com/ayush-khatode)
+- **Live Site:** [https://neura-desktop.vercel.app](https://neura-desktop.vercel.app)
+- **Demo Video:** [Watch on Google Drive](https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk)
 - **Repository:** [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)
 - **Convex Deployment:** `https://hip-ibis-577.ap-southeast-2.convex.cloud`
 

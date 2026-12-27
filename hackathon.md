@@ -3,10 +3,10 @@
 - **Project:** Neura
 - **Event:** Build Break
 - **What it does:** Open-source screen-aware desktop AI agent for macOS that watches demonstrations, turns them into replayable parameterized workflows, handles voice and screen vision with approval gates, stays private during screen sharing, and syncs backups and community workflows via Convex.
-- **Live app:** not deployed
+- **Live app:** https://neura-desktop.vercel.app
 - **Repo:** https://github.com/ayush-khatode/neura-ai
 - **Author:** ayush-khatode (https://github.com/ayush-khatode)
-- **Frontend:** not deployed
+- **Frontend:** Vercel
 - **Convex deployment:** https://hip-ibis-577.ap-southeast-2.convex.cloud
 - **Components:** none
 - **Partner stack:** convex, assemblyai, sentry
@@ -14,7 +14,7 @@
 - **Auth:** none
 - **AI models:** universal-3-6-pro, gemini-3.5-flash-lite, gemini-flash-lite-latest, gemini-3.1-flash-lite
 - **Started:** 2026-12-23T08:33:55Z
-- **Last updated:** 2026-12-26T18:25:00Z
+- **Last updated:** 2026-12-27T18:15:00Z
 
 ## Partner evidence
 

@@ -1,8 +1,9 @@
 # NEURA
 
-**Teach Once. Automate Forever.**
+**Analyze. Teach Once. Automate Forever.**
 
 Built by [@ayush-khatode](https://github.com/ayush-khatode) for the [Build Break](https://buildbreak.sh) hackathon.  
+Live Site: [https://neura-desktop.vercel.app](https://neura-desktop.vercel.app)  
 Repo: [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)
 
 NEURA is an open-source desktop AI assistant for macOS (inspired by Skydive AI) that sees your screen, listens to voice commands, and automates repetitive tasks with clear approval gates. Instead of typing the same long prompt every day, you show NEURA a task once and it turns your demonstration into a reusable workflow you can edit, schedule, or replay by voice.
