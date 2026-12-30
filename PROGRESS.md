@@ -5,8 +5,8 @@
 **Live Site:** [https://neura-desktop.vercel.app](https://neura-desktop.vercel.app)  
 **Demo Video:** [Watch on Google Drive](https://drive.google.com/file/d/1FpotvrTsKwZsdghoKRhm-Zqsxns_gqkf/view?usp=drivesdk)  
 **Repository:** [https://github.com/ayush-khatode/neura-ai](https://github.com/ayush-khatode/neura-ai)  
-**Last Updated:** 2026-12-27  
-**Status:** Days 1-7, Skydive Parity, macOS Privacy Mode, and Vercel landing deployment complete and tested
+**Last Updated:** 2026-12-30  
+**Status:** Days 1-7, Skydive Parity, macOS Privacy Mode, Continuous Voice, Quick Snip, Meeting Copilot, Shadow Mode, and Vercel landing deployment complete and tested
 
 ## Day-by-Day Build Log
 
@@ -42,6 +42,10 @@
 - **Native CoreGraphics & Vision Drive:** Extended `desktop/mac/WindowDriver.swift` with real mouse clicks, Unicode typing, shortcuts, and scrolling, paired with the iterative **Vision Drive** operator (`desktop/core/visionOperator.ts`) and click-through macOS **Screen Spotlight** (`desktop/core/spotlight.ts`).
 - **Porcelain Studio UI & Landing Page:** Redesigned the desktop UI and public landing page (`landing.html`, `src/Landing.tsx`) with `Plus Jakarta Sans`, `Inter`, and `JetBrains Mono`, glass `AiOrb`, Raycast-style `Cmd+K` Command Palette (`desktop/ui/components/CommandPalette.tsx`), Menu Bar Tray, and `React.lazy` code-splitting (0 Vite chunk warnings).
 - **Privacy Mode & Native Clean Share:** Compiled `desktop/mac/CleanShare.swift` (`neura-clean-share`) using Apple's `ScreenCaptureKit` + 30 FPS GPU `AVSampleBufferDisplayLayer` to render a shareable **`NEURA - Clean Share`** window excluding NEURA's PIDs and itself, plus all-window `setContentProtection`, opacity controls, notification muting, and configurable `Cmd+Shift+P` / `Cmd+Shift+H` / `Cmd+Shift+S` shortcuts (`desktop/core/privacyMode.ts`, `desktop/ui/components/PrivacySettingsPanel.tsx`).
+- **NEURA Shadow Mode (Passive Observation & Proactive Workflow Suggestions):** Extended Teach & Studio with an opt-in observation session (`desktop/core/shadowMode.ts`, `shadowMode.test.ts` - 17 tests, `ShadowModePanel.tsx`) that coalesces noisy browser/desktop actions into a clean Action Timeline (filtering passwords/OTPs/banking pages), detects idle completion, proactively suggests *"I noticed you performed N steps. Would you like me to save them as a workflow?"*, lets users review/rename/reorder/toggle Approval Gates before saving to Workflow Studio, and supports natural voice triggers (*"Watch me work"*), Menu Bar Tray, Top Bar live pill, and `Cmd+K` palette.
+- **Live Meeting / Study Copilot (Paired with Clean Share):** Added rolling transcription, automatic question detection + instant Quick Answers, live Key Takeaways & interactive Action Items, 1-click Clean Share pairing, 2-tab Floating Companion HUD (`Assistant` | `Meeting Copilot`), and 1-click export to **macOS Notes** or `0o600` **Markdown** (`desktop/core/meetingCopilot.ts`, `meetingCopilot.test.ts` - 18 tests, `MeetingCopilotPanel.tsx`, and end-to-end Playwright tests for both Quick Snip and Meeting Copilot in `desktop/ui/ui-smoke.test.ts`).
+- **Global Screen-Region Snip (`Cmd+Shift+A`):** Added global macOS hotkey, Menu Bar Tray item, active-display full-screen drag selector (`SnipOverlay.tsx`), always-on-top Floating Answer Card (`SnipAnswerCard.tsx`), and fast + Google Search grounded research engine (`desktop/core/regionSnip.ts`, `regionSnip.test.ts` - 16 tests) with MCQ/code-fix/math accuracy tuning, clickable citations, copy/Notes/Read Aloud, and inline follow-up Q&A.
+- **Continuous Hands-Free Voice & Follow-Up Context:** Added background-safe `Auto-Listen` VAD loop (`desktop/ui/continuousVoice.ts`, `backgroundThrottling: false`) and multi-turn browser/site context tracking (`desktop/core/voiceFollowUp.ts`, `voiceFollowUp.test.ts` - 5 tests).
 - **Extras & Reliability:** Opt-in `"Hey NEURA"` wake-word (`desktop/core/wakeWord.ts`), perceptual-diff Live Vision Watch (`desktop/core/liveVisionWatcher.ts`), Direct Connectors Hub (`desktop/core/connectors.ts`), PBKDF2 multi-device pairing (`desktop/core/workspaceAuth.ts`), local Ollama discovery (`desktop/core/ollamaDiscovery.ts`), persistent secret-scrubbed Audit Log & Circuit Breakers (`desktop/core/auditLog.ts`, `desktop/core/resilience.ts`), opt-in scrubbed Sentry telemetry (`desktop/core/telemetry.ts`), `electron-builder.yml`, `.github/workflows/ci-release.yml`, `DEMO_SCRIPT.md`, and `scripts/verify-release.mjs`.
 
 ## Code Highlights (Real Source Screenshots)
@@ -75,7 +79,7 @@ Strips API keys, Convex deploy keys, emails, home paths, and base64 screenshots/
 
 - `npm run build` (`tsc --noEmit && vite build`): **Passed** (`dist/index.html` + `dist/landing.html`, 0 errors)
 - `npm run build:desktop` (`build:mac` + `build:desktop:main` + `build:desktop:ui`): **Passed** (`neura-window` + `neura-clean-share`, 0 Swift/Vite/TS warnings)
-- `npm test` (`vitest run`): **38/38** Vitest suites, **250/250** tests passed
+- `npm test` (`vitest run`): **42/42** Vitest suites, **313/313** tests passed
 - `npm run test:py` (`python3 -m unittest runtime/test_local_engine.py -v`): **7/7** Python tests passed
 - `npm run verify` (`node scripts/verify-release.mjs`): **8/8** `npm run verify` release and secret-hygiene checks passed
 - Live Convex endpoint (`https://hip-ibis-577.ap-southeast-2.convex.cloud` -> `neura:listMarketplace`): **HTTP 200**
@@ -90,7 +94,7 @@ npm ci
 # Build Swift helpers, Electron bundles, UI, and launch NEURA
 npm run desktop
 
-# Run all 38 TypeScript/Vitest/Chromium test suites (250 tests)
+# Run all 42 TypeScript/Vitest/Chromium test suites (313 tests)
 npm test
 
 # Run the 7 Python loopback runtime tests

@@ -3,9 +3,14 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import {
+  answerMeetingQuestionWithAI,
+  summarizeMeetingWithAI,
+} from './core/meetingCopilot.js'
 import { generateExecutionPlan } from './core/planner.js'
+import { analyzeSnipImage } from './core/regionSnip.js'
 import { analyzeScreen } from './core/screenAnalyzer.js'
-import type { Surface, WorkflowDefinition } from './core/types'
+import type { MeetingCopilotMode, SnipMode, Surface, WorkflowDefinition } from './core/types'
 import { readEnvValue, transcribeViaConvex, transcribeWithGeminiAudio } from './core/voiceRouter.js'
 import { transcribeClip } from '../server/assemblyai.js'
 import { isVoiceClip } from '../src/wav.js'
@@ -126,6 +131,10 @@ function isSurface(value: unknown): value is Surface {
   return value === 'browser' || value === 'mac' || value === 'folder'
 }
 
+function isMeetingMode(value: unknown): value is MeetingCopilotMode {
+  return value === 'meeting' || value === 'study' || value === 'interview'
+}
+
 function neuraLocalApiPlugin(): Plugin {
   return {
     name: 'neura-local-api',
@@ -135,7 +144,10 @@ function neuraLocalApiPlugin(): Plugin {
         if (
           pathname !== '/api/vision/analyze' &&
           pathname !== '/api/planner/plan' &&
-          pathname !== '/api/voice/transcribe'
+          pathname !== '/api/voice/transcribe' &&
+          pathname !== '/api/neura/snip' &&
+          pathname !== '/api/neura/meeting-summarize' &&
+          pathname !== '/api/neura/meeting-answer'
         ) {
           next()
           return
@@ -157,6 +169,142 @@ function neuraLocalApiPlugin(): Plugin {
           sendJson(res, 400, {
             error: err instanceof InvalidJsonError ? err.message : 'Unable to read request body.',
           })
+          return
+        }
+
+        if (pathname === '/api/neura/snip') {
+          const croppedImage =
+            typeof body.croppedImage === 'string' ? body.croppedImage.trim() : ''
+          if (!croppedImage) {
+            sendJson(res, 400, { error: 'Missing required "croppedImage" field.' })
+            return
+          }
+
+          const prefixMatch = croppedImage.match(DATA_URL_PREFIX_RE)
+          const cleanBase64 = prefixMatch
+            ? croppedImage.slice(prefixMatch[0].length).trim()
+            : croppedImage
+          if (!cleanBase64) {
+            sendJson(res, 400, { error: 'Cropped image payload is empty.' })
+            return
+          }
+
+          const apiKey = readGeminiApiKey()
+          if (!apiKey) {
+            sendJson(res, 400, { error: 'GEMINI_API_KEY is not configured in .env.local.' })
+            return
+          }
+
+          const mode: SnipMode = body.mode === 'fast' ? 'fast' : 'research'
+          const question =
+            typeof body.question === 'string' && body.question.trim()
+              ? body.question.trim()
+              : undefined
+          const previousAnswer =
+            typeof body.previousAnswer === 'string' && body.previousAnswer.trim()
+              ? body.previousAnswer.trim()
+              : undefined
+
+          try {
+            const result = await analyzeSnipImage({
+              croppedImage,
+              mode,
+              question,
+              previousAnswer,
+              geminiApiKey: apiKey,
+              geminiModel: 'gemini-3.5-flash-lite',
+            })
+            sendJson(res, 200, result)
+          } catch (err) {
+            const msg = sanitizeErrorMessage(err, apiKey)
+            console.error('[neura/snip] analyze error:', msg)
+            sendJson(res, 502, { error: msg })
+          }
+          return
+        }
+
+        if (pathname === '/api/neura/meeting-summarize') {
+          const title =
+            typeof body.title === 'string' && body.title.trim()
+              ? body.title.trim().slice(0, 200)
+              : 'Live Session'
+          const mode: MeetingCopilotMode = isMeetingMode(body.mode) ? body.mode : 'meeting'
+          const rawTranscript = Array.isArray(body.transcript) ? body.transcript : []
+          const transcript = rawTranscript
+            .map((item) => {
+              if (!item || typeof item !== 'object') return null
+              const rec = item as Record<string, unknown>
+              const text = typeof rec.text === 'string' ? rec.text.trim() : ''
+              if (!text) return null
+              const timestamp =
+                typeof rec.timestamp === 'number' && Number.isFinite(rec.timestamp) && rec.timestamp >= 0
+                  ? rec.timestamp
+                  : Date.now()
+              return { text: text.slice(0, 4000), timestamp }
+            })
+            .filter((item): item is { text: string; timestamp: number } => item !== null)
+            .slice(-500)
+
+          const existingTakeaways = Array.isArray(body.existingTakeaways)
+            ? body.existingTakeaways
+                .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+                .slice(0, 20)
+            : undefined
+          const existingActions = Array.isArray(body.existingActions)
+            ? body.existingActions
+                .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+                .slice(0, 40)
+            : undefined
+
+          const apiKey = readGeminiApiKey()
+          try {
+            const result = await summarizeMeetingWithAI({
+              title,
+              mode,
+              transcript,
+              existingTakeaways,
+              existingActions,
+              geminiApiKey: apiKey || undefined,
+              geminiModel: 'gemini-3.5-flash-lite',
+            })
+            sendJson(res, 200, result)
+          } catch (err) {
+            const msg = sanitizeErrorMessage(err, apiKey)
+            console.error('[neura/meeting-summarize] error:', msg)
+            sendJson(res, 502, { error: msg })
+          }
+          return
+        }
+
+        if (pathname === '/api/neura/meeting-answer') {
+          const question = typeof body.question === 'string' ? body.question.trim() : ''
+          if (!question) {
+            sendJson(res, 400, { error: 'Missing required "question" field.' })
+            return
+          }
+          const mode: MeetingCopilotMode = isMeetingMode(body.mode) ? body.mode : 'meeting'
+          const recentTranscript = Array.isArray(body.recentTranscript)
+            ? body.recentTranscript
+                .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+                .map((item) => item.trim().slice(0, 4000))
+                .slice(-50)
+            : []
+
+          const apiKey = readGeminiApiKey()
+          try {
+            const answer = await answerMeetingQuestionWithAI({
+              question: question.slice(0, 2000),
+              mode,
+              recentTranscript,
+              geminiApiKey: apiKey || undefined,
+              geminiModel: 'gemini-3.5-flash-lite',
+            })
+            sendJson(res, 200, answer)
+          } catch (err) {
+            const msg = sanitizeErrorMessage(err, apiKey)
+            console.error('[neura/meeting-answer] error:', msg)
+            sendJson(res, 502, { error: msg })
+          }
           return
         }
 

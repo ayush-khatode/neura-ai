@@ -34,14 +34,16 @@ The Dashboard is your home base. Type or speak what you want done, review the st
 ### 2. Teach Once, Automate Forever & Workflow Studio
 Stop repeating the same clicks every week. Open **Teach & Studio** and either:
 
+- **Shadow Mode (Watch Me Work):** Click **Start Shadow Mode** (in Teach & Studio, `Cmd+K`, the macOS Menu Bar Tray, or say *"Watch me work"* by voice) and do your task normally. NEURA passively observes safe browser and desktop actions into a clean **Action Timeline** (skipping passwords, OTPs, and banking pages), then proactively asks *"I noticed you performed N steps. Would you like me to save them as a workflow?"* so you can rename steps, toggle Approval Gates, include/exclude actions, and save straight into Workflow Studio.
 - **Record it once:** Click **Start Recording** and do the task in NEURA's built-in Playwright browser or across your native macOS apps (NEURA tracks safe actions like opening apps, tabs, and searches, never keylogs passwords, and automatically skips login or banking pages).
 - **Or type one sentence:** Use **Prompt to Workflow** to describe what you want in plain English.
 
 NEURA turns your recording or sentence into a reusable workflow with smart variables (like `{{query}}` or `{{limit}}`). Inside the visual **Workflow Studio**, you can drag to reorder steps, run a safe **Dry-Run Preview**, roll back through automatic **Version History**, schedule it on an interval or daily time, or replay it later by voice with a brand-new topic (for example: *"Repeat Keyboard Research for wireless"*).
 
-### 3. Screen Vision (Analyze My Screen & Live Vision Watch)
-NEURA can look at your screen only when you turn it on. The live screen feed stays strictly in memory and is never saved to disk.
+### 3. Screen Vision & Global Quick Snip (`Cmd+Shift+A`)
+NEURA can look at your screen only when you turn it on. Captures stay strictly in memory and are never saved to disk.
 
+- **Global Screen-Region Snip (`Cmd+Shift+A`):** Press `Cmd+Shift+A` from any app (or click **Quick Snip** in the Top Bar, Dashboard, Floating HUD, or `Cmd+K` palette) and drag a box over just one question, code error, formula, or chart. NEURA crops only that area in memory and opens a floating Answer Card right next to it with a **Direct Answer**, confidence meter, clear explanation, copyable code fix, clickable **Google Search Grounding citations** (`Research + Cite` mode, or `Ultra-Fast` mode), Read Aloud, Save to Notes, and inline follow-up questions.
 - **Analyze My Screen:** Click once and NEURA reads what is open on your screen and gives you structured suggestions using Gemini Vision (with automatic failover if a model is busy) or a local Ollama Vision model.
 - **Live Vision Watch:** Keeps an eye on your screen in the background and only analyzes frames when something actually changes, saving API calls and battery.
 
@@ -54,8 +56,9 @@ NEURA can look at your screen only when you turn it on. The live screen feed sta
 ### 5. Vision Drive & Screen Spotlight
 When NEURA needs to click or type in a native macOS app, it uses a compiled Swift helper (`neura-window`) through an Observe -> Decide -> Safety Gate -> Act -> Verify loop. Before clicking anything on your desktop, a transparent click-through **Screen Spotlight** highlights the exact spot on your screen so you always know what NEURA is about to touch.
 
-### 6. Privacy Mode & Clean Share
-Keep NEURA open and usable while sharing your screen on a call. NEURA's native **Clean Share** window (`NEURA - Clean Share`) streams your desktop at 30 FPS with all NEURA windows filtered out. You also get one-hotkey window hiding, adjustable Floating HUD transparency, and presentation notification muting. See the full compatibility table and setup guide below.
+### 6. Privacy Mode, Clean Share & Live Meeting / Study Copilot
+- **Privacy Mode & Clean Share:** Keep NEURA open and usable while sharing your screen on a call. NEURA's native **Clean Share** window (`NEURA - Clean Share`) streams your desktop at 30 FPS with all NEURA windows filtered out. You also get one-hotkey window hiding, adjustable Floating HUD transparency, and presentation notification muting. See the full compatibility table and setup guide below.
+- **Live Meeting / Study Copilot:** Built right on top of Clean Share and available in both the **Meeting Copilot** tab and the **Floating Companion HUD** (`Copilot` tab). Pair it with Clean Share in one click, run rolling live transcription (`Meeting`, `Study`, or `Interview` mode) to surface live **Key Takeaways**, **Action Items** with interactive checkboxes, and automatic **Quick Answers** whenever a question is asked, then export structured notes in one click to **macOS Notes** or **Markdown** (`~/Documents/NEURA-Meeting-Notes/`).
 
 ### 7. Memory, Private Cloud Backup (Convex) & Community Marketplace
 - **Memory:** NEURA remembers your preferences (like your favorite browser or research format) and shows **Applied Memory** chips on every plan so you can see why it made a choice. It automatically blocks passwords, API keys, and other secrets from ever being saved.
@@ -97,10 +100,14 @@ flowchart LR
 4. In **Zoom, Google Meet, Discord, Microsoft Teams, or OBS**, click **Share Screen** and pick **Share Window** (do **not** pick *Entire Screen*), then select **`NEURA - Clean Share`**.
 5. Keep using NEURA's Dashboard, Floating HUD (`Cmd+Shift+Space`), or `Cmd+K` palette on your Mac as usual. Your audience only sees your clean desktop.
 
-### Privacy Shortcuts
-- **`Cmd+Shift+S`** - Start or stop Clean Share
+### Keyboard Shortcuts
+- **`Cmd+Shift+A`** - Global Screen-Region Snip (drag any area of your screen for an instant grounded answer card)
+- **`Cmd+Shift+Space`** - Toggle the Floating Companion HUD (Assistant + Meeting Copilot tabs)
+- **`Cmd+K`** - Open the Command Palette (jump to any tab, start Shadow Mode, or run a saved workflow)
+- **`Cmd+Shift+S`** - Start or stop Clean Share (`NEURA - Clean Share`)
 - **`Cmd+Shift+H`** (or **`Ctrl+Shift+H`** on Windows/Linux) - Instantly hide or bring back all NEURA windows
 - **`Cmd+Shift+P`** - Toggle Privacy Mode (`setContentProtection` across assistant windows)
+- **`ESC x2`** or **`Cmd+Shift+Esc`** - Emergency Stop (immediately cancels runs, voice, Shadow Mode, and schedules)
 
 ### Honest macOS Privacy Notes
 - On macOS 14 and 15+, Apple's `setContentProtection(true)` flag is best-effort only: modern entire-screen sharing in Chrome, Zoom, or OBS can ignore it. Always use **Clean Share** (window share) or **`Cmd+Shift+H`** when you need reliable privacy.
@@ -179,7 +186,7 @@ npm run package:win   # Windows NSIS / portable via electron-builder.yml
 ```sh
 npm run build           # TypeScript check + web and landing page build
 npm run build:desktop   # macOS Swift helpers + Electron main/preload + Desktop UI
-npm test                # 39 Vitest suites (259 tests)
+npm test                # 42 Vitest suites (313 tests)
 npm run test:py         # 7 Python loopback runtime tests
 npm run verify          # 8-point release and secret-hygiene check
 ```

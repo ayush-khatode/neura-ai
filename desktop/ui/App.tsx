@@ -3,11 +3,13 @@ import {
   Activity,
   AlertTriangle,
   AppWindow,
+  BookOpen,
   Brain,
   Check,
   Circle,
   Command,
   Compass,
+  Crop,
   Eye,
   FolderOpen,
   Globe,
@@ -48,6 +50,10 @@ import type {
   ExecutionPlan,
   ExecutionState,
   FrontmostAppInfo,
+  MeetingActionItem,
+  MeetingCopilotMode,
+  MeetingCopilotSession,
+  MeetingTranscriptEntry,
   MemoryItem,
   OrchestratorEvent,
   PlanExecutionEvent,
@@ -57,7 +63,13 @@ import type {
   RecordedEvent,
   ScreenAnalysis,
   ScreenSource,
+  ShadowSessionState,
+  ShadowTimelineStep,
   SkillDefinition,
+  SnipCapturePayload,
+  SnipCardState,
+  SnipMode,
+  SnipRect,
   SystemHealthSnapshot,
   SystemPermissions,
   WorkflowDefinition,
@@ -69,8 +81,12 @@ import type {
 import {
   callBridge,
   callRaw,
+  detectQuestionInUtterance,
+  formatMeetingMarkdown,
+  getInitialWindowKind,
   getInitialWindowMode,
   isElectron,
+  scrubTranscriptSecrets,
   subscribeEvents,
   subscribeUpdates,
 } from './bridge'
@@ -116,12 +132,47 @@ const ConnectorsPanel = lazy(() =>
 const MarketplaceView = lazy(() =>
   import('./components/MarketplaceView').then((m) => ({ default: m.MarketplaceView })),
 )
+const MeetingCopilotPanel = lazy(() =>
+  import('./components/MeetingCopilotPanel').then((m) => ({
+    default: m.MeetingCopilotPanel,
+  })),
+)
 const PrivacySettingsPanel = lazy(() =>
   import('./components/PrivacySettingsPanel').then((m) => ({ default: m.PrivacySettingsPanel })),
+)
+const ShadowModePanel = lazy(() =>
+  import('./components/ShadowModePanel').then((m) => ({ default: m.ShadowModePanel })),
 )
 const WorkflowCanvas = lazy(() =>
   import('./components/WorkflowCanvas').then((m) => ({ default: m.WorkflowCanvas })),
 )
+const SnipOverlay = lazy(() =>
+  import('./components/SnipOverlay').then((m) => ({ default: m.SnipOverlay })),
+)
+const SnipAnswerCard = lazy(() =>
+  import('./components/SnipAnswerCard').then((m) => ({ default: m.SnipAnswerCard })),
+)
+
+const INITIAL_SNIP_CARD_STATE: SnipCardState = {
+  status: 'idle',
+  croppedImage: null,
+  mode: 'research',
+  result: null,
+  error: null,
+  history: [],
+}
+
+const INITIAL_SHADOW_STATE: ShadowSessionState = {
+  sessionId: '',
+  status: 'idle',
+  startedAt: null,
+  lastActivityAt: null,
+  surface: 'browser',
+  targetLabel: null,
+  rawEventCount: 0,
+  timeline: [],
+  suggestion: null,
+}
 
 const LAZY_VIEW_FALLBACK = (
   <div className="glass-panel panel-pad muted-small">Loading view…</div>
@@ -132,10 +183,33 @@ type NavTab =
   | 'studio'
   | 'screen'
   | 'voice'
+  | 'copilot'
   | 'memory'
   | 'activity'
   | 'marketplace'
   | 'settings'
+
+function createInitialMeetingSession(mode: MeetingCopilotMode = 'meeting'): MeetingCopilotSession {
+  const now = Date.now()
+  return {
+    sessionId: `mtg-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    title:
+      mode === 'study'
+        ? 'Live Study Session'
+        : mode === 'interview'
+          ? 'Live Interview Prep'
+          : 'Live Meeting Notes',
+    mode,
+    active: false,
+    startedAt: now,
+    updatedAt: now,
+    transcript: [],
+    keyTakeaways: [],
+    actionItems: [],
+    quickAnswers: [],
+    summary: '',
+  }
+}
 
 type Toast = {
   id: number
@@ -283,7 +357,137 @@ function NeuraMark() {
   )
 }
 
+function SnipSelectWindowRoot() {
+  const [capture, setCapture] = useState<SnipCapturePayload | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const loadCapture = async () => {
+      try {
+        const next = await callBridge({ kind: 'getPendingSnipCapture' })
+        if (active && next) {
+          setCapture(next)
+        }
+      } catch {
+        // Ignore transient capture fetch errors
+      }
+    }
+    void loadCapture()
+    const onFocus = () => {
+      void loadCapture()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [])
+
+  if (!capture) {
+    return null
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <SnipOverlay
+        capture={capture}
+        onSubmit={async (payload) => {
+          await callBridge({
+            kind: 'submitRegionSnip',
+            captureId: payload.captureId,
+            rect: payload.rect,
+            croppedImage: payload.croppedImage,
+            mode: payload.mode,
+            question: payload.question,
+          })
+        }}
+        onCancel={() => {
+          void callBridge({ kind: 'cancelRegionSnip' })
+        }}
+      />
+    </Suspense>
+  )
+}
+
+function SnipCardWindowRoot() {
+  const [cardState, setCardState] = useState<SnipCardState>(INITIAL_SNIP_CARD_STATE)
+
+  useEffect(() => {
+    let active = true
+    void callBridge({ kind: 'getSnipCardState' })
+      .then((initial) => {
+        if (active && initial) {
+          setCardState(initial)
+        }
+      })
+      .catch(() => {})
+
+    const unsub = subscribeEvents((evt) => {
+      if (evt.channel === 'snip_state') {
+        setCardState(evt.payload)
+      }
+    })
+    return () => {
+      active = false
+      unsub()
+    }
+  }, [])
+
+  return (
+    <Suspense fallback={null}>
+      <SnipAnswerCard
+        state={cardState}
+        standalone
+        onFollowUp={async (question, mode) => {
+          const img = cardState.croppedImage || cardState.result?.croppedImage
+          if (!img) return
+          await callBridge({
+            kind: 'followUpSnip',
+            croppedImage: img,
+            question,
+            previousAnswer: cardState.result?.directAnswer,
+            mode,
+          })
+        }}
+        onDeepVerify={async () => {
+          const img = cardState.croppedImage || cardState.result?.croppedImage
+          if (!img) return
+          await callBridge({
+            kind: 'analyzeSnipRegion',
+            croppedImage: img,
+            mode: 'research',
+            question: cardState.question || cardState.result?.question,
+          })
+        }}
+        onNewSnip={async () => {
+          await callBridge({ kind: 'startRegionSnip', mode: cardState.mode })
+        }}
+        onCopy={async (text) => {
+          await callBridge({ kind: 'copySnipText', text })
+        }}
+        onSaveToNotes={async (title, body) => {
+          await callBridge({ kind: 'saveSnipToNotes', title, body })
+        }}
+        onClose={() => {
+          void callBridge({ kind: 'closeSnipCard' })
+        }}
+      />
+    </Suspense>
+  )
+}
+
 export default function App() {
+  const windowKind = getInitialWindowKind()
+  if (windowKind === 'snip-select') {
+    return <SnipSelectWindowRoot />
+  }
+  if (windowKind === 'snip-card') {
+    return <SnipCardWindowRoot />
+  }
+  return <MainApp />
+}
+
+function MainApp() {
   const electronMode = isElectron()
 
   const [tab, setTab] = useState<NavTab>('dashboard')
@@ -350,6 +554,8 @@ export default function App() {
   const [activeWorkflowId, setActiveWorkflowId] = useState<string | null>(null)
   const [workflowVersions, setWorkflowVersions] = useState<WorkflowVersionSnapshot[]>([])
   const [workflowRunEvents, setWorkflowRunEvents] = useState<WorkflowRunEvent[]>([])
+  const [shadowState, setShadowState] = useState<ShadowSessionState>(INITIAL_SHADOW_STATE)
+  const [savingShadowWorkflow, setSavingShadowWorkflow] = useState(false)
 
   // Screen Vision state
   const [selectedScreenSource, setSelectedScreenSource] = useState<ScreenSource | null>(null)
@@ -397,6 +603,9 @@ export default function App() {
   const privacyStateRef = useRef<PrivacyStatePayload | null>(null)
   privacyStateRef.current = privacyState
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [snipCapture, setSnipCapture] = useState<SnipCapturePayload | null>(null)
+  const [snipCardState, setSnipCardState] = useState<SnipCardState>(INITIAL_SNIP_CARD_STATE)
+  const [snipModalOpen, setSnipModalOpen] = useState(false)
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([])
   const [systemHealth, setSystemHealth] = useState<SystemHealthSnapshot | null>(null)
   const [skills, setSkills] = useState<SkillDefinition[]>([])
@@ -416,6 +625,16 @@ export default function App() {
     error: null,
   })
   const continuousVoiceRef = useRef<ContinuousVoiceController | null>(null)
+  const [meetingSession, setMeetingSession] = useState<MeetingCopilotSession>(() =>
+    createInitialMeetingSession('meeting'),
+  )
+  const meetingSessionRef = useRef<MeetingCopilotSession>(meetingSession)
+  meetingSessionRef.current = meetingSession
+  const [meetingListeningPhase, setMeetingListeningPhase] = useState<string>('off')
+  const [meetingSummarizing, setMeetingSummarizing] = useState(false)
+  const [meetingAnswering, setMeetingAnswering] = useState(false)
+  const [meetingExporting, setMeetingExporting] = useState(false)
+  const meetingControllerRef = useRef<ContinuousVoiceController | null>(null)
   const voiceContextRef = useRef<VoiceSessionContext>(createEmptyVoiceContext())
   const [voiceContextBadge, setVoiceContextBadge] = useState<string | null>(null)
   const frontmostAppRef = useRef<FrontmostAppInfo | null>(null)
@@ -498,6 +717,12 @@ export default function App() {
       return
     }
 
+    if (/\b(watch me work|start shadow mode|shadow me|observe my steps)\b/i.test(clean)) {
+      await handleStartShadowMode()
+      speakShortReply('Shadow Mode is watching your steps. Let me know when you are done.')
+      return
+    }
+
     let latestFrontmost = frontmostAppRef.current
     if (electronMode) {
       try {
@@ -555,11 +780,16 @@ export default function App() {
       return
     }
 
-    // Pause wake-word listener if active so both don't fight over the mic
+    // Pause wake-word or meeting copilot listener if active so mics never conflict
     if (wakeWordEnabled) {
       wakeControllerRef.current?.stop()
       setWakeWordEnabled(false)
       setWakeWordStatus('Off')
+    }
+    if (meetingSessionRef.current.active) {
+      meetingControllerRef.current?.stop()
+      setMeetingListeningPhase('off')
+      setMeetingSession((prev) => ({ ...prev, active: false, updatedAt: Date.now() }))
     }
 
     if (!continuousVoiceRef.current) {
@@ -608,6 +838,11 @@ export default function App() {
       setWakeWordStatus('Off')
       notify('Hey NEURA wake-word listening stopped.', 'info')
       return
+    }
+    if (meetingSessionRef.current.active) {
+      meetingControllerRef.current?.stop()
+      setMeetingListeningPhase('off')
+      setMeetingSession((prev) => ({ ...prev, active: false, updatedAt: Date.now() }))
     }
     if (!wakeControllerRef.current) {
       wakeControllerRef.current = createWakeWordController({
@@ -776,11 +1011,282 @@ export default function App() {
     continuousVoiceRef.current?.setBusy(busy || planningTask || analyzingScreen)
   }, [busy, planningTask, analyzingScreen])
 
-  // Stop Wake-Word, Continuous Voice, and Live Vision Watcher immediately on unmount
+  async function handleRefreshMeetingSummary(sessionOverride?: MeetingCopilotSession) {
+    const targetSession = sessionOverride ?? meetingSessionRef.current
+    if (targetSession.transcript.length === 0) return
+    setMeetingSummarizing(true)
+    try {
+      const res = await callBridge({
+        kind: 'summarizeMeetingTranscript',
+        title: targetSession.title.trim() || 'Live Session',
+        mode: targetSession.mode,
+        transcript: targetSession.transcript.map((entry) => ({
+          text: entry.text,
+          timestamp: entry.timestamp,
+        })),
+        existingTakeaways: targetSession.keyTakeaways,
+        existingActions: targetSession.actionItems.map((item) => item.text),
+      })
+
+      setMeetingSession((prev) => {
+        const doneById = new Map<string, boolean>()
+        const doneByText = new Map<string, boolean>()
+        for (const item of prev.actionItems) {
+          doneById.set(item.id, Boolean(item.done))
+          doneByText.set(item.text.trim().toLowerCase(), Boolean(item.done))
+        }
+        const mergedActions: MeetingActionItem[] = res.actionItems.map((item) => ({
+          ...item,
+          done:
+            doneById.get(item.id) ??
+            doneByText.get(item.text.trim().toLowerCase()) ??
+            Boolean(item.done),
+        }))
+        const next: MeetingCopilotSession = {
+          ...prev,
+          summary: res.summary,
+          keyTakeaways: res.keyTakeaways,
+          actionItems: mergedActions,
+          updatedAt: Date.now(),
+        }
+        meetingSessionRef.current = next
+        return next
+      })
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Unable to summarize meeting transcript.',
+        'error',
+      )
+    } finally {
+      setMeetingSummarizing(false)
+    }
+  }
+
+  async function handleAskMeetingQuestion(
+    question: string,
+    sessionOverride?: MeetingCopilotSession,
+  ) {
+    const cleanQuestion = scrubTranscriptSecrets(question).trim()
+    if (!cleanQuestion) return
+    const targetSession = sessionOverride ?? meetingSessionRef.current
+    setMeetingAnswering(true)
+    try {
+      const answer = await callBridge({
+        kind: 'answerMeetingQuestion',
+        question: cleanQuestion,
+        mode: targetSession.mode,
+        recentTranscript: targetSession.transcript.slice(-15).map((entry) => entry.text),
+      })
+      setMeetingSession((prev) => {
+        const next: MeetingCopilotSession = {
+          ...prev,
+          quickAnswers: [
+            answer,
+            ...prev.quickAnswers.filter((existing) => existing.id !== answer.id),
+          ].slice(0, 30),
+          updatedAt: Date.now(),
+        }
+        meetingSessionRef.current = next
+        return next
+      })
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Unable to generate a quick answer.',
+        'error',
+      )
+    } finally {
+      setMeetingAnswering(false)
+    }
+  }
+
+  async function handleAddMeetingUtterance(rawText: string) {
+    const cleanText = scrubTranscriptSecrets(rawText).trim()
+    if (!cleanText) return
+    const now = Date.now()
+    const isQuestion = detectQuestionInUtterance(cleanText)
+    const entry: MeetingTranscriptEntry = {
+      id: `utt-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      text: cleanText,
+      timestamp: now,
+      isQuestion,
+    }
+    const prev = meetingSessionRef.current
+    const nextSession: MeetingCopilotSession = {
+      ...prev,
+      transcript: [...prev.transcript, entry],
+      updatedAt: now,
+    }
+    meetingSessionRef.current = nextSession
+    setMeetingSession(nextSession)
+
+    const tasks: Array<Promise<void>> = [handleRefreshMeetingSummary(nextSession)]
+    if (isQuestion) {
+      tasks.push(handleAskMeetingQuestion(cleanText, nextSession))
+    }
+    await Promise.all(tasks)
+  }
+
+  const addMeetingUtteranceRef = useRef(handleAddMeetingUtterance)
+  addMeetingUtteranceRef.current = handleAddMeetingUtterance
+
+  function handleToggleMeetingCopilot(enabled: boolean) {
+    if (!enabled) {
+      meetingControllerRef.current?.stop()
+      setMeetingListeningPhase('off')
+      setMeetingSession((prev) => {
+        const next = { ...prev, active: false, updatedAt: Date.now() }
+        meetingSessionRef.current = next
+        return next
+      })
+      notify('Live Meeting Copilot stopped.', 'info')
+      return
+    }
+
+    if (wakeWordEnabled) {
+      wakeControllerRef.current?.stop()
+      setWakeWordEnabled(false)
+      setWakeWordStatus('Off')
+    }
+    if (continuousVoiceState.active) {
+      continuousVoiceRef.current?.stop()
+      setContinuousVoiceState({
+        active: false,
+        phase: 'off',
+        level: 0,
+        lastHeard: '',
+        error: null,
+      })
+    }
+
+    if (!meetingControllerRef.current) {
+      meetingControllerRef.current = createContinuousVoiceController({
+        transcribeWav: async (wavAudio) => {
+          const res = await callBridge({ kind: 'transcribe', audio: wavAudio })
+          return res.text
+        },
+        onCommand: async (transcript) => {
+          await addMeetingUtteranceRef.current(transcript)
+        },
+        onStateChange: (next) => {
+          setMeetingListeningPhase(next.phase)
+          if (!next.active && next.error) {
+            setMeetingSession((prev) => {
+              const updated = { ...prev, active: false, updatedAt: Date.now() }
+              meetingSessionRef.current = updated
+              return updated
+            })
+          }
+        },
+      })
+    }
+
+    setMeetingSession((prev) => {
+      const next = { ...prev, active: true, updatedAt: Date.now() }
+      meetingSessionRef.current = next
+      return next
+    })
+
+    void meetingControllerRef.current.start().then((next) => {
+      if (next.active) {
+        setMeetingListeningPhase(next.phase)
+        notify(
+          'Live Meeting Copilot listening. Takeaways, action items & quick answers update live.',
+          'success',
+        )
+      } else {
+        setMeetingListeningPhase('error')
+        setMeetingSession((prev) => {
+          const updated = { ...prev, active: false, updatedAt: Date.now() }
+          meetingSessionRef.current = updated
+          return updated
+        })
+        notify(next.error || 'Unable to start microphone for Live Meeting Copilot.', 'error')
+      }
+    })
+  }
+
+  function handleChangeMeetingTitle(title: string) {
+    setMeetingSession((prev) => {
+      const next = { ...prev, title, updatedAt: Date.now() }
+      meetingSessionRef.current = next
+      return next
+    })
+  }
+
+  function handleChangeMeetingMode(mode: MeetingCopilotMode) {
+    setMeetingSession((prev) => {
+      const next = { ...prev, mode, updatedAt: Date.now() }
+      meetingSessionRef.current = next
+      return next
+    })
+  }
+
+  function handleToggleMeetingActionDone(actionId: string) {
+    setMeetingSession((prev) => {
+      const next: MeetingCopilotSession = {
+        ...prev,
+        actionItems: prev.actionItems.map((item) =>
+          item.id === actionId ? { ...item, done: !item.done } : item,
+        ),
+        updatedAt: Date.now(),
+      }
+      meetingSessionRef.current = next
+      return next
+    })
+  }
+
+  async function handleExportMeetingNotes(format: 'notes' | 'markdown') {
+    const s = meetingSessionRef.current
+    setMeetingExporting(true)
+    try {
+      const res = await callBridge({
+        kind: 'exportMeetingNotes',
+        format,
+        title: s.title.trim() || 'Live Session',
+        mode: s.mode,
+        summary: s.summary,
+        keyTakeaways: s.keyTakeaways,
+        actionItems: s.actionItems,
+        quickAnswers: s.quickAnswers,
+        transcript: s.transcript,
+      })
+      const detail =
+        res.filePath && !res.message.includes(res.filePath)
+          ? `${res.message} (${res.filePath})`
+          : res.message
+      notify(detail || 'Exported meeting notes.', 'success')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to export meeting notes.', 'error')
+    } finally {
+      setMeetingExporting(false)
+    }
+  }
+
+  async function handleCopyMeetingMarkdown() {
+    try {
+      const markdown = formatMeetingMarkdown(meetingSessionRef.current)
+      await callBridge({ kind: 'copySnipText', text: markdown })
+      notify('Copied meeting notes Markdown to clipboard.', 'success')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to copy meeting notes.', 'error')
+    }
+  }
+
+  function handleClearMeetingSession() {
+    meetingControllerRef.current?.stop()
+    setMeetingListeningPhase('off')
+    const fresh = createInitialMeetingSession(meetingSessionRef.current.mode)
+    meetingSessionRef.current = fresh
+    setMeetingSession(fresh)
+    notify('Cleared Meeting Copilot session.', 'info')
+  }
+
+  // Stop Wake-Word, Continuous Voice, Meeting Copilot, and Live Vision Watcher immediately on unmount
   useEffect(() => {
     return () => {
       wakeControllerRef.current?.stop()
       continuousVoiceRef.current?.stop()
+      meetingControllerRef.current?.stop()
       liveWatcherRef.current?.stop()
     }
   }, [])
@@ -877,6 +1383,7 @@ export default function App() {
           audits,
           health,
           privacy,
+          initialShadow,
         ] = await Promise.all([
           callBridge({ kind: 'config' }),
           callBridge({ kind: 'listWorkflows' }),
@@ -890,9 +1397,13 @@ export default function App() {
           callBridge({ kind: 'listAuditLog', limit: 200 }).catch(() => [] as AuditEntry[]),
           callBridge({ kind: 'systemHealth' }).catch(() => null),
           callBridge({ kind: 'getPrivacyState' }).catch(() => null),
+          callBridge({ kind: 'getShadowState' }).catch(() => null),
         ])
         if (!mounted) return
         setConfig(cfg)
+        if (initialShadow) {
+          setShadowState(initialShadow)
+        }
         if (privacy) {
           setPrivacyState(privacy)
           setHideFromScreenShare(Boolean(privacy.settings.enabled))
@@ -1014,12 +1525,17 @@ export default function App() {
       .map((entry) => entry.skill)
   }, [skills, frontmostApp])
 
-  // Global ⌘K / Ctrl+K Raycast-style Command Palette shortcut
+  // Global ⌘K / Ctrl+K Command Palette & ⌘⇧A / Ctrl+Shift+A Quick Snip shortcuts
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPaletteOpen((prev) => !prev)
+        return
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        void handleStartRegionSnip()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -1176,12 +1692,20 @@ export default function App() {
         wakeControllerRef.current?.stop()
         setWakeWordEnabled(false)
         setWakeWordStatus('Stopped')
+        meetingControllerRef.current?.stop()
+        setMeetingListeningPhase('off')
+        setMeetingSession((prev) => {
+          const next = { ...prev, active: false, updatedAt: Date.now() }
+          meetingSessionRef.current = next
+          return next
+        })
         liveWatcherRef.current?.stop()
         setLiveWatchActive(false)
         setPendingApproval(null)
         setBusy(false)
         setPaused(false)
         setTeachStatus('idle')
+        setShadowState(INITIAL_SHADOW_STATE)
         setExecutionState('failed')
         setExecutionError(evt.message || 'Emergency Stop activated.')
         notify(evt.message || 'Emergency Stop activated.', 'error')
@@ -1199,6 +1723,18 @@ export default function App() {
         setSystemHealth((prev) =>
           prev ? { ...prev, hideFromScreenShare: Boolean(evt.payload.settings.enabled) } : prev,
         )
+      } else if (evt.channel === 'snip_state') {
+        setSnipCardState(evt.payload)
+        if (
+          !electronMode &&
+          (evt.payload.status === 'analyzing' ||
+            evt.payload.status === 'ready' ||
+            evt.payload.status === 'error')
+        ) {
+          setSnipModalOpen(true)
+        }
+      } else if (evt.channel === 'shadow_state') {
+        setShadowState(evt.payload)
       }
     })
 
@@ -1283,12 +1819,21 @@ export default function App() {
       lastHeard: '',
       error: null,
     })
+    meetingControllerRef.current?.stop()
+    setMeetingListeningPhase('off')
+    setMeetingSession((prev) => {
+      const next = { ...prev, active: false, updatedAt: Date.now() }
+      meetingSessionRef.current = next
+      return next
+    })
     liveWatcherRef.current?.stop()
     setLiveWatchActive(false)
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
     }
     try {
+      setShadowState(INITIAL_SHADOW_STATE)
+      void callRaw({ kind: 'discardShadowMode' }).catch(() => {})
       await callRaw({ kind: 'emergencyStop' })
       setPendingApproval(null)
       setBusy(false)
@@ -1435,7 +1980,129 @@ export default function App() {
     }
   }
 
+  async function handleStartRegionSnip(mode: SnipMode = 'research', question?: string) {
+    try {
+      const res = await callBridge({ kind: 'startRegionSnip', mode, question })
+      if (!res.ok) {
+        notify(res.error || 'Unable to start Quick Snip.', 'error')
+        return
+      }
+      if (!electronMode) {
+        const capture = await callBridge({ kind: 'getPendingSnipCapture' })
+        if (capture) {
+          setSnipModalOpen(false)
+          setSnipCapture(capture)
+        }
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to start Quick Snip.', 'error')
+    }
+  }
+
+  async function handleSubmitRegionSnip(payload: {
+    captureId: string
+    rect: SnipRect
+    croppedImage: string
+    mode: SnipMode
+    question?: string
+  }) {
+    setSnipCapture(null)
+    if (!electronMode) {
+      setSnipModalOpen(true)
+    }
+    try {
+      const nextState = await callBridge({
+        kind: 'submitRegionSnip',
+        captureId: payload.captureId,
+        rect: payload.rect,
+        croppedImage: payload.croppedImage,
+        mode: payload.mode,
+        question: payload.question,
+      })
+      setSnipCardState(nextState)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to analyze snipped region.'
+      setSnipCardState((prev) => ({
+        ...prev,
+        status: 'error',
+        error: message,
+      }))
+      notify(message, 'error')
+    }
+  }
+
+  async function handleCancelRegionSnip() {
+    setSnipCapture(null)
+    try {
+      await callBridge({ kind: 'cancelRegionSnip' })
+    } catch {
+      // Ignore cancel cleanup errors
+    }
+  }
+
+  async function handleFollowUpSnip(question: string, mode: SnipMode) {
+    const img = snipCardState.croppedImage || snipCardState.result?.croppedImage
+    if (!img) return
+    try {
+      await callBridge({
+        kind: 'followUpSnip',
+        croppedImage: img,
+        question,
+        previousAnswer: snipCardState.result?.directAnswer,
+        mode,
+      })
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Follow-up analysis failed.', 'error')
+    }
+  }
+
+  async function handleDeepVerifySnip() {
+    const img = snipCardState.croppedImage || snipCardState.result?.croppedImage
+    if (!img) return
+    try {
+      await callBridge({
+        kind: 'analyzeSnipRegion',
+        croppedImage: img,
+        mode: 'research',
+        question: snipCardState.question || snipCardState.result?.question,
+      })
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Deep verify failed.', 'error')
+    }
+  }
+
+  async function handleCopySnipText(text: string) {
+    try {
+      await callBridge({ kind: 'copySnipText', text })
+      notify('Copied snip answer to clipboard.', 'success')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to copy text.', 'error')
+    }
+  }
+
+  async function handleSaveSnipToNotes(title: string, body: string) {
+    try {
+      const res = await callBridge({ kind: 'saveSnipToNotes', title, body })
+      notify(res.message || 'Saved snip to Notes.', 'success')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to save to Notes.', 'error')
+    }
+  }
+
+  async function handleCloseSnipModal() {
+    setSnipModalOpen(false)
+    try {
+      await callBridge({ kind: 'closeSnipCard' })
+    } catch {
+      // Ignore close cleanup errors
+    }
+  }
+
   async function handleRunSkill(skill: SkillDefinition, input?: string) {
+    if (skill.id === 'skill-region-snip') {
+      await handleStartRegionSnip('research', input)
+      return
+    }
     try {
       const prompt = buildSkillPrompt(skill, input)
       setCommandInput(prompt)
@@ -2018,6 +2685,161 @@ export default function App() {
     }
   }
 
+  // NEURA Shadow Mode controls
+  async function handleStartShadowMode() {
+    try {
+      const next = await callBridge({
+        kind: 'startShadowMode',
+        surface: target?.surface === 'browser' ? 'browser' : undefined,
+        targetLabel: target?.title,
+      })
+      setShadowState(next)
+      if (windowMode === 'overlay') {
+        await handleSwitchWindowMode('dashboard')
+      }
+      setTab('studio')
+      notify('Shadow Mode is watching your steps. Finish when ready to review.', 'success')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to start Shadow Mode.', 'error')
+    }
+  }
+
+  async function handleRunShadowDemo() {
+    try {
+      const now = Date.now()
+      const started = await callBridge({
+        kind: 'startShadowMode',
+        surface: 'browser',
+        targetLabel: 'Switchboard Catalog',
+      })
+      setShadowState(started)
+
+      const demoEvents: RecordedEvent[] = [
+        {
+          id: `shadow-demo-1-${now}`,
+          timestamp: now,
+          surface: 'browser',
+          kind: 'navigate',
+          url: 'https://switchboard.local/catalog',
+          targetLabel: 'Switchboard Catalog',
+        },
+        {
+          id: `shadow-demo-2-${now}`,
+          timestamp: now + 800,
+          surface: 'browser',
+          kind: 'type',
+          targetLabel: 'Search',
+          selector: '#catalog-search',
+          value: 'wireless',
+          url: 'https://switchboard.local/catalog',
+        },
+        {
+          id: `shadow-demo-3-${now}`,
+          timestamp: now + 1600,
+          surface: 'browser',
+          kind: 'click',
+          targetLabel: 'Compare top three',
+          selector: '[data-action="compare-top-three"]',
+          url: 'https://switchboard.local/catalog',
+        },
+      ]
+
+      for (const event of demoEvents) {
+        const updated = await callBridge({ kind: 'recordShadowDemoEvent', event })
+        setShadowState(updated)
+      }
+
+      const ready = await callBridge({ kind: 'finishShadowMode' })
+      setShadowState(ready)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to run Shadow Mode demo.', 'error')
+    }
+  }
+
+  async function handlePauseShadowMode() {
+    try {
+      const next = await callBridge({ kind: 'pauseShadowMode' })
+      setShadowState(next)
+      notify('Shadow Mode paused.', 'info')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to pause Shadow Mode.', 'error')
+    }
+  }
+
+  async function handleResumeShadowMode() {
+    try {
+      const next = await callBridge({ kind: 'resumeShadowMode' })
+      setShadowState(next)
+      notify('Shadow Mode resumed watching.', 'info')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to resume Shadow Mode.', 'error')
+    }
+  }
+
+  async function handleFinishShadowMode() {
+    try {
+      const next = await callBridge({ kind: 'finishShadowMode' })
+      setShadowState(next)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to finish Shadow Mode.', 'error')
+    }
+  }
+
+  async function handleDiscardShadowMode() {
+    try {
+      const next = await callBridge({ kind: 'discardShadowMode' })
+      setShadowState(next)
+      notify('Shadow Mode session discarded.', 'info')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to discard Shadow Mode.', 'error')
+    }
+  }
+
+  async function handleSaveShadowWorkflow(payload: {
+    name: string
+    description?: string
+    timeline: ShadowTimelineStep[]
+    surface?: 'browser' | 'mac'
+    targetUrl?: string
+  }) {
+    setSavingShadowWorkflow(true)
+    try {
+      const saved = await callBridge({
+        kind: 'saveShadowWorkflow',
+        name: payload.name,
+        description: payload.description,
+        timeline: payload.timeline,
+        surface: payload.surface,
+        targetUrl: payload.targetUrl,
+      })
+      const refreshed = await callBridge({ kind: 'listWorkflows' }).catch(() => [
+        saved,
+        ...workflows.filter((w) => w.id !== saved.id),
+      ])
+      setWorkflows(
+        refreshed.some((w) => w.id === saved.id) ? refreshed : [saved, ...refreshed],
+      )
+      setActiveWorkflowId(saved.id)
+      const versions = await callBridge({
+        kind: 'listWorkflowVersions',
+        workflowId: saved.id,
+      }).catch(() => [] as WorkflowVersionSnapshot[])
+      setWorkflowVersions(versions)
+      const nextShadow = await callBridge({ kind: 'getShadowState' }).catch(
+        () => INITIAL_SHADOW_STATE,
+      )
+      setShadowState(nextShadow)
+      notify(`Saved Shadow Mode workflow "${saved.name}" and opened in Workflow Studio.`, 'success')
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Unable to save Shadow Mode workflow.',
+        'error',
+      )
+    } finally {
+      setSavingShadowWorkflow(false)
+    }
+  }
+
   // Teach Once controls
   async function handleStartTeach() {
     try {
@@ -2399,6 +3221,7 @@ export default function App() {
           executionPlan={activePlan}
           lastScreenSummary={screenAnalysis?.summary ?? null}
           recording={teachStatus === 'recording'}
+          onStartSnip={() => handleStartRegionSnip()}
           onAnalyzeScreen={async () => {
             await handleAnalyzeMyScreen()
           }}
@@ -2418,6 +3241,21 @@ export default function App() {
           continuousVoicePhase={continuousVoiceState.phase}
           voiceContextBadge={voiceContextBadge}
           onToggleContinuousVoice={handleToggleContinuousVoice}
+          meetingSession={meetingSession}
+          meetingListeningPhase={meetingListeningPhase}
+          meetingSummarizing={meetingSummarizing}
+          meetingAnswering={meetingAnswering}
+          meetingExporting={meetingExporting}
+          onToggleMeetingCopilot={handleToggleMeetingCopilot}
+          onChangeMeetingTitle={handleChangeMeetingTitle}
+          onChangeMeetingMode={handleChangeMeetingMode}
+          onAddMeetingUtterance={handleAddMeetingUtterance}
+          onAskMeetingQuestion={handleAskMeetingQuestion}
+          onRefreshMeetingSummary={() => handleRefreshMeetingSummary()}
+          onToggleMeetingActionDone={handleToggleMeetingActionDone}
+          onExportMeetingNotes={handleExportMeetingNotes}
+          onCopyMeetingMarkdown={handleCopyMeetingMarkdown}
+          onClearMeetingSession={handleClearMeetingSession}
         />
         {paletteOpen && (
           <Suspense fallback={null}>
@@ -2436,12 +3274,54 @@ export default function App() {
               onReplayWorkflow={(wf) => handleReplayWorkflow(wf)}
               onToggleScreenSharePrivacy={() => handleToggleScreenSharePrivacy()}
               onToggleOverlay={() => handleSwitchWindowMode('dashboard')}
+              onStartSnip={() => handleStartRegionSnip()}
+              onStartShadowMode={handleStartShadowMode}
               onAnalyzeScreen={async () => {
                 await handleAnalyzeMyScreen()
               }}
               onEmergencyStop={handleEmergencyStop}
             />
           </Suspense>
+        )}
+        {!electronMode && snipCapture && (
+          <Suspense fallback={null}>
+            <SnipOverlay
+              capture={snipCapture}
+              initialMode={snipCardState.mode}
+              onSubmit={handleSubmitRegionSnip}
+              onCancel={() => void handleCancelRegionSnip()}
+            />
+          </Suspense>
+        )}
+        {!electronMode && snipModalOpen && !snipCapture && (
+          <div
+            className="modal-backdrop"
+            data-testid="snip-answer-modal"
+            onClick={() => void handleCloseSnipModal()}
+            style={{ padding: '24px' }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: 'min(540px, 100%)',
+                maxHeight: '84vh',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <Suspense fallback={null}>
+                <SnipAnswerCard
+                  state={snipCardState}
+                  onFollowUp={handleFollowUpSnip}
+                  onDeepVerify={handleDeepVerifySnip}
+                  onNewSnip={() => handleStartRegionSnip(snipCardState.mode)}
+                  onCopy={handleCopySnipText}
+                  onSaveToNotes={handleSaveSnipToNotes}
+                  onClose={() => void handleCloseSnipModal()}
+                />
+              </Suspense>
+            </div>
+          </div>
         )}
       </div>
     )
@@ -2462,6 +3342,12 @@ export default function App() {
       badge: selectedScreenSource ? 'LIVE' : undefined,
     },
     { id: 'voice', label: 'Voice', icon: Mic },
+    {
+      id: 'copilot',
+      label: 'Meeting Copilot',
+      icon: BookOpen,
+      badge: meetingSession.active ? 'LIVE' : undefined,
+    },
     { id: 'memory', label: 'Memory', icon: Brain, badge: String(memories.length) },
     { id: 'activity', label: 'Activity & Health', icon: Activity },
     { id: 'marketplace', label: 'Marketplace', icon: Store },
@@ -2612,6 +3498,45 @@ export default function App() {
             )}
           </div>
 
+          {shadowState.status !== 'idle' && (
+            <button
+              type="button"
+              className={`btn btn-xs ${
+                shadowState.status === 'ready_to_review' ? 'btn-emerald' : 'btn-secondary'
+              }`}
+              onClick={() => setTab('studio')}
+              title={
+                shadowState.status === 'ready_to_review'
+                  ? 'Review and save your observed Shadow Mode workflow in Studio'
+                  : 'Shadow Mode is actively watching your steps'
+              }
+              data-testid="topbar-shadow-pill"
+            >
+              {shadowState.status === 'ready_to_review' ? (
+                <>
+                  <Sparkles size={13} />
+                  <span>Review Shadow Workflow</span>
+                </>
+              ) : shadowState.status === 'paused' ? (
+                <>
+                  <Pause size={13} />
+                  <span>
+                    Shadow Paused ({shadowState.timeline.length}{' '}
+                    {shadowState.timeline.length === 1 ? 'step' : 'steps'})
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Eye size={13} />
+                  <span>
+                    Shadowing ({shadowState.timeline.length}{' '}
+                    {shadowState.timeline.length === 1 ? 'step' : 'steps'})
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+
           {continuousVoiceState.active && (
             <button
               type="button"
@@ -2643,6 +3568,19 @@ export default function App() {
             <span className="privacy-shield-dot" aria-hidden="true" />
             {renderTopbarPrivacyIcon(topbarPrivacyStatusState)}
             <span>{topbarPrivacyMeta.label}</span>
+          </button>
+
+          {/* Quick Snip Screen Region Trigger */}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void handleStartRegionSnip()}
+            title="Quick Snip any region on screen (⌘⇧A)"
+            data-testid="topbar-snip-btn"
+          >
+            <Crop size={14} className="text-cyan" />
+            <span>Quick Snip</span>
+            <kbd className="kbd-chip">⌘⇧A</kbd>
           </button>
 
           {/* Raycast-style ⌘K Command Palette Trigger */}
@@ -2894,7 +3832,46 @@ export default function App() {
                       </button>
                     </form>
 
-                    {continuousVoiceState.active && (
+                    {shadowState.status !== 'idle' && (
+            <button
+              type="button"
+              className={`btn btn-xs ${
+                shadowState.status === 'ready_to_review' ? 'btn-emerald' : 'btn-secondary'
+              }`}
+              onClick={() => setTab('studio')}
+              title={
+                shadowState.status === 'ready_to_review'
+                  ? 'Review and save your observed Shadow Mode workflow in Studio'
+                  : 'Shadow Mode is actively watching your steps'
+              }
+              data-testid="topbar-shadow-pill"
+            >
+              {shadowState.status === 'ready_to_review' ? (
+                <>
+                  <Sparkles size={13} />
+                  <span>Review Shadow Workflow</span>
+                </>
+              ) : shadowState.status === 'paused' ? (
+                <>
+                  <Pause size={13} />
+                  <span>
+                    Shadow Paused ({shadowState.timeline.length}{' '}
+                    {shadowState.timeline.length === 1 ? 'step' : 'steps'})
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Eye size={13} />
+                  <span>
+                    Shadowing ({shadowState.timeline.length}{' '}
+                    {shadowState.timeline.length === 1 ? 'step' : 'steps'})
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+
+          {continuousVoiceState.active && (
                       <div
                         className="row-between gap-sm wrap"
                         style={{
@@ -3009,6 +3986,15 @@ export default function App() {
                           : liveScreen.active
                             ? 'Analyze Live Frame'
                             : 'Analyze My Screen'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => void handleStartRegionSnip('research', commandInput.trim() || undefined)}
+                        title="Drag any region on screen for an instant researched answer (⌘⇧A)"
+                        data-testid="dashboard-snip-btn"
+                      >
+                        <Crop size={14} className="text-cyan" /> Quick Snip (⌘⇧A)
                       </button>
                     </div>
 
@@ -3334,6 +4320,21 @@ export default function App() {
                 </button>
               </section>
 
+              {/* NEURA Shadow Mode Passive Observer */}
+              <Suspense fallback={LAZY_VIEW_FALLBACK}>
+                <ShadowModePanel
+                  state={shadowState}
+                  saving={savingShadowWorkflow}
+                  onStart={handleStartShadowMode}
+                  onRunDemoObservation={handleRunShadowDemo}
+                  onPause={handlePauseShadowMode}
+                  onResume={handleResumeShadowMode}
+                  onFinish={handleFinishShadowMode}
+                  onDiscard={handleDiscardShadowMode}
+                  onSaveWorkflow={handleSaveShadowWorkflow}
+                />
+              </Suspense>
+
               {/* Flagship Teach Once Recorder Bar */}
               <section className="glass-panel teach-bar" data-testid="teach-bar">
                 <div className="teach-bar-top">
@@ -3558,6 +4559,36 @@ export default function App() {
               voiceContextBadge={voiceContextBadge}
               onToggleContinuousVoice={handleToggleContinuousVoice}
             />
+          )}
+
+          {/* 4b. LIVE MEETING / STUDY COPILOT */}
+          {tab === 'copilot' && (
+            <div className="view-stack" data-testid="copilot-view">
+              <Suspense fallback={LAZY_VIEW_FALLBACK}>
+                <MeetingCopilotPanel
+                  session={meetingSession}
+                  listeningPhase={meetingListeningPhase}
+                  summarizing={meetingSummarizing}
+                  answering={meetingAnswering}
+                  exporting={meetingExporting}
+                  cleanShareActive={Boolean(privacyState?.status.active)}
+                  onToggleListening={handleToggleMeetingCopilot}
+                  onChangeTitle={handleChangeMeetingTitle}
+                  onChangeMode={handleChangeMeetingMode}
+                  onAddManualUtterance={handleAddMeetingUtterance}
+                  onAskQuickQuestion={handleAskMeetingQuestion}
+                  onRefreshSummary={() => handleRefreshMeetingSummary()}
+                  onToggleActionDone={handleToggleMeetingActionDone}
+                  onExportNotes={handleExportMeetingNotes}
+                  onCopyMarkdown={handleCopyMeetingMarkdown}
+                  onClearSession={handleClearMeetingSession}
+                  onStartCleanShare={() =>
+                    handleStartCleanShare(privacyState?.settings.selectedDisplayId ?? undefined)
+                  }
+                  onStopCleanShare={handleStopCleanShare}
+                />
+              </Suspense>
+            </div>
           )}
 
           {/* 5. MEMORY DASHBOARD */}
@@ -3937,6 +4968,8 @@ export default function App() {
             onReplayWorkflow={(wf) => handleReplayWorkflow(wf)}
             onToggleScreenSharePrivacy={() => handleToggleScreenSharePrivacy()}
             onToggleOverlay={() => handleSwitchWindowMode('overlay')}
+            onStartSnip={() => handleStartRegionSnip()}
+            onStartShadowMode={handleStartShadowMode}
             onAnalyzeScreen={async () => {
               setTab('dashboard')
               await handleAnalyzeMyScreen()
@@ -3944,6 +4977,49 @@ export default function App() {
             onEmergencyStop={handleEmergencyStop}
           />
         </Suspense>
+      )}
+
+      {/* Inline Quick Snip Overlay & Floating Answer Card (Web Preview) */}
+      {!electronMode && snipCapture && (
+        <Suspense fallback={null}>
+          <SnipOverlay
+            capture={snipCapture}
+            initialMode={snipCardState.mode}
+            onSubmit={handleSubmitRegionSnip}
+            onCancel={() => void handleCancelRegionSnip()}
+          />
+        </Suspense>
+      )}
+
+      {!electronMode && snipModalOpen && !snipCapture && (
+        <div
+          className="modal-backdrop"
+          data-testid="snip-answer-modal"
+          onClick={() => void handleCloseSnipModal()}
+          style={{ padding: '24px' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 'min(540px, 100%)',
+              maxHeight: '84vh',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <Suspense fallback={null}>
+              <SnipAnswerCard
+                state={snipCardState}
+                onFollowUp={handleFollowUpSnip}
+                onDeepVerify={handleDeepVerifySnip}
+                onNewSnip={() => handleStartRegionSnip(snipCardState.mode)}
+                onCopy={handleCopySnipText}
+                onSaveToNotes={handleSaveSnipToNotes}
+                onClose={() => void handleCloseSnipModal()}
+              />
+            </Suspense>
+          </div>
+        </div>
       )}
 
       {/* Floating Toast */}

@@ -2,6 +2,7 @@ import { actOnControl } from './core/targetAction'
 import {
   app,
   BrowserWindow,
+  clipboard,
   desktopCapturer,
   Menu,
   globalShortcut,
@@ -18,9 +19,10 @@ import { randomBytes } from 'node:crypto'
 import { NeuraConvexBridge } from './core/convexClient'
 import { backupEndpoint } from './core/privateSync'
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { selectCaptureSource } from './core/displayMedia'
@@ -29,7 +31,24 @@ import { AuditLogStore } from './core/auditLog'
 import { ConnectorRegistry } from './core/connectors'
 import { DesktopTeachWatcher, type BrowserUrlInfo } from './core/desktopTeachWatcher'
 import { openFolder, sampleFolder } from './core/folder'
-import type { Config, DesktopEvent, Model, Request, Target, WindowMode } from './core/ipc'
+import {
+  meetingRequestSchemas,
+  shadowRequestSchemas,
+  snipRequestSchemas,
+  type Config,
+  type DesktopEvent,
+  type Model,
+  type Request,
+  type Target,
+  type WindowMode,
+} from './core/ipc'
+import {
+  answerMeetingQuestionWithAI,
+  formatMeetingMarkdown,
+  sanitizeMeetingFilename,
+  scrubTranscriptSecrets,
+  summarizeMeetingWithAI,
+} from './core/meetingCopilot'
 import { LocalRuntimeClient } from './core/localRuntimeClient'
 import {
   SUPPORTED_SEARCH_SITES,
@@ -54,9 +73,15 @@ import { createSentryReporter, type TelemetryReporter } from './core/telemetry'
 import { APPROVED_APPS, generateExecutionPlan } from './core/planner'
 import { gemini, ollama } from './core/provider'
 import { HealthMonitor } from './core/resilience'
+import { analyzeSnipImage, isValidSnipRect } from './core/regionSnip'
 import { WorkflowScheduler } from './core/scheduler'
 import { analyzeScreen } from './core/screenAnalyzer'
 import { Session } from './core/session'
+import {
+  SHADOW_IDLE_PROMPT_MS,
+  ShadowSessionManager,
+  compileShadowTimelineToWorkflow,
+} from './core/shadowMode'
 import { suggestSkillsForApp } from './core/skills'
 import {
   buildSpotlightHtml,
@@ -94,7 +119,13 @@ import type {
   RecordedEvent,
   ScreenAnalysis,
   ScreenSource,
+  ShadowSessionState,
   ShortcutConflict,
+  SnipAnalysisResult,
+  SnipCapturePayload,
+  SnipCardState,
+  SnipMode,
+  SnipRect,
   Surface,
   SystemPermissions,
   VisionOperatorAction,
@@ -155,6 +186,7 @@ type StoredConfig = {
 
 const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space'
 const DEFAULT_EMERGENCY_SHORTCUT = 'CommandOrControl+Shift+Escape'
+const DEFAULT_SNIP_SHORTCUT = 'CommandOrControl+Shift+A'
 const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
   localOnly: true,
   retentionDays: 90,
@@ -825,6 +857,9 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('hideAssistantInstant') }),
   z.object({ kind: z.literal('openScreenRecordingSettings') }),
   z.object({ kind: z.literal('listOllamaModels') }),
+  ...snipRequestSchemas,
+  ...meetingRequestSchemas,
+  ...shadowRequestSchemas,
 ])
 
 type ActiveExecutionControl = {
@@ -839,6 +874,17 @@ type ActiveExecutionControl = {
 
 let mainWindow: BrowserWindow | null = null
 let spotlightWindow: BrowserWindow | null = null
+let snipSelectWindow: BrowserWindow | null = null
+let snipCardWindow: BrowserWindow | null = null
+let pendingSnipCapture: SnipCapturePayload | null = null
+let currentSnipCardState: SnipCardState = {
+  status: 'idle',
+  croppedImage: null,
+  mode: 'research',
+  result: null,
+  error: null,
+  history: [],
+}
 let spotlightTimer: NodeJS.Timeout | null = null
 let spotlightSeq = 0
 let activeSurface: Surface | null = null
@@ -940,6 +986,122 @@ const desktopTeachWatcher = new DesktopTeachWatcher({
   },
 })
 
+const shadowManager = new ShadowSessionManager()
+let shadowIdleTimer: ReturnType<typeof setInterval> | null = null
+let shadowTeachWatcher: DesktopTeachWatcher | null = null
+let shadowBrowserRecording = false
+let lastShadowTrayStatus: ShadowSessionState['status'] = 'idle'
+
+function emitShadowState(next: ShadowSessionState): void {
+  const event: DesktopEvent = { channel: 'shadow_state', payload: next }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('neura-event', event)
+  }
+  if (next.status !== lastShadowTrayStatus) {
+    lastShadowTrayStatus = next.status
+    refreshTrayMenu()
+  }
+}
+
+function stopShadowWatchers(): void {
+  if (shadowIdleTimer !== null) {
+    clearInterval(shadowIdleTimer)
+    shadowIdleTimer = null
+  }
+  if (shadowTeachWatcher) {
+    shadowTeachWatcher.stop()
+    shadowTeachWatcher = null
+  }
+  if (shadowBrowserRecording) {
+    shadowBrowserRecording = false
+    if (isBrowserDriver(activeDriver)) {
+      try {
+        activeDriver.stopRecording()
+      } catch {
+        // Driver may already be closed; ignore cleanup errors.
+      }
+    }
+  }
+}
+
+function startShadowIdleTimer(): void {
+  if (shadowIdleTimer !== null) {
+    clearInterval(shadowIdleTimer)
+  }
+  shadowIdleTimer = setInterval(() => {
+    const before = shadowManager.getState()
+    if (before.status !== 'observing') return
+    const next = shadowManager.checkIdle(Date.now(), SHADOW_IDLE_PROMPT_MS)
+    if (next.status === 'ready_to_review') {
+      if (shadowIdleTimer !== null) {
+        clearInterval(shadowIdleTimer)
+        shadowIdleTimer = null
+      }
+      shadowTeachWatcher?.pause()
+      if (shadowBrowserRecording && isBrowserDriver(activeDriver)) {
+        try {
+          activeDriver.pauseRecording()
+        } catch {
+          // Ignore pause failures if browser driver closed.
+        }
+      }
+      emitShadowState(next)
+    }
+  }, 2500)
+}
+
+async function startShadowSession(options?: {
+  surface?: 'browser' | 'mac'
+  targetLabel?: string
+}): Promise<ShadowSessionState> {
+  stopShadowWatchers()
+
+  const browserDriver = isBrowserDriver(activeDriver) ? activeDriver : null
+  const resolvedSurface: 'browser' | 'mac' =
+    options?.surface ??
+    (browserDriver || activeSurface === 'browser'
+      ? 'browser'
+      : process.platform === 'darwin'
+        ? 'mac'
+        : 'browser')
+  const resolvedTargetLabel = options?.targetLabel?.trim() || activeTarget?.title || undefined
+  const resolvedTargetUrl = browserDriver ? browserDriver.getUrl() : activeTarget?.url
+
+  const initialState = shadowManager.start({
+    surface: resolvedSurface,
+    targetLabel: resolvedTargetLabel,
+    targetUrl: resolvedTargetUrl,
+  })
+
+  if (browserDriver && (!options?.surface || options.surface === 'browser')) {
+    try {
+      await browserDriver.startRecording((evt: RecordedEvent) => {
+        const next = shadowManager.observeEvent(evt)
+        emitShadowState(next)
+      })
+      shadowBrowserRecording = true
+    } catch {
+      shadowBrowserRecording = false
+    }
+  }
+
+  if (process.platform === 'darwin' && (!shadowBrowserRecording || resolvedSurface === 'mac')) {
+    shadowTeachWatcher = new DesktopTeachWatcher({
+      pollFrontmost: () => getCurrentFrontmostApp(),
+      pollBrowserUrl: (appName) => getActiveMacBrowserUrl(appName),
+      onEvent: (evt) => {
+        const next = shadowManager.observeEvent(evt)
+        emitShadowState(next)
+      },
+    })
+    shadowTeachWatcher.start()
+  }
+
+  startShadowIdleTimer()
+  emitShadowState(initialState)
+  return initialState
+}
+
 function isBrowserDriver(driver: Driver | null): driver is BrowserDriver {
   return Boolean(
     driver &&
@@ -1015,6 +1177,8 @@ function applyScreenSharePrivacy(enabled: boolean): void {
   const targets = new Set<BrowserWindow>(BrowserWindow.getAllWindows())
   if (mainWindow && !mainWindow.isDestroyed()) targets.add(mainWindow)
   if (spotlightWindow && !spotlightWindow.isDestroyed()) targets.add(spotlightWindow)
+  if (snipSelectWindow && !snipSelectWindow.isDestroyed()) targets.add(snipSelectWindow)
+  if (snipCardWindow && !snipCardWindow.isDestroyed()) targets.add(snipCardWindow)
 
   let appliedAny = false
   let failedAny = false
@@ -1571,6 +1735,484 @@ function showScreenSpotlight(req: SpotlightRequest): void {
   }
 }
 
+function emitSnipState(next: SnipCardState): void {
+  currentSnipCardState = next
+  const event: DesktopEvent = { channel: 'snip_state', payload: next }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('neura-event', event)
+  }
+  if (snipCardWindow && !snipCardWindow.isDestroyed()) {
+    snipCardWindow.webContents.send('neura-event', event)
+  }
+}
+
+function resolveRendererWindowTarget(windowParam?: string): {
+  url: string
+  isTrusted: (candidate: string) => boolean
+} {
+  const devUrl = resolveDevUrl()
+  const uiIndexPath = join(__dirname, 'ui/index.html')
+  const baseFileUrl = pathToFileURL(uiIndexPath).href
+
+  if (devUrl) {
+    const target = new URL(devUrl.href)
+    if (windowParam) {
+      target.searchParams.set('window', windowParam)
+    }
+    return {
+      url: target.href,
+      isTrusted: (candidate: string) => {
+        try {
+          return new URL(candidate).origin === devUrl.origin
+        } catch {
+          return false
+        }
+      },
+    }
+  }
+
+  const target = new URL(baseFileUrl)
+  if (windowParam) {
+    target.searchParams.set('window', windowParam)
+  }
+  const expectedBase = new URL(baseFileUrl)
+  const expectedOriginPath = `${expectedBase.origin}${expectedBase.pathname}`
+  return {
+    url: target.href,
+    isTrusted: (candidate: string) => {
+      try {
+        const parsed = new URL(candidate)
+        return `${parsed.origin}${parsed.pathname}` === expectedOriginPath
+      } catch {
+        return candidate.split('?')[0]?.split('#')[0] === baseFileUrl
+      }
+    },
+  }
+}
+
+async function captureActiveDisplayForSnip(): Promise<SnipCapturePayload> {
+  let display = screen.getPrimaryDisplay()
+  try {
+    const cursor = screen.getCursorScreenPoint()
+    display = screen.getDisplayNearestPoint(cursor) ?? display
+  } catch {
+    display = screen.getPrimaryDisplay()
+  }
+
+  const scaleFactor = display.scaleFactor || 1
+  const effectiveScale = Math.min(scaleFactor, 2)
+  const targetWidth = Math.min(2560, Math.max(1, Math.round(display.bounds.width * effectiveScale)))
+  const targetHeight = Math.min(1600, Math.max(1, Math.round(display.bounds.height * effectiveScale)))
+
+  let sources: Electron.DesktopCapturerSource[]
+  try {
+    sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: targetWidth, height: targetHeight },
+      fetchWindowIcons: false,
+    })
+  } catch {
+    throw new Error(
+      'Unable to capture screen. Grant macOS Screen Recording permission to NEURA in System Settings > Privacy & Security > Screen Recording and try again.',
+    )
+  }
+
+  if (!sources || sources.length === 0) {
+    throw new Error(
+      'No screen capture sources found. Grant macOS Screen Recording permission to NEURA in System Settings > Privacy & Security > Screen Recording and try again.',
+    )
+  }
+
+  const matched =
+    sources.find((s) => String(s.display_id) === String(display.id)) ?? sources[0]!
+
+  if (!matched || matched.thumbnail.isEmpty()) {
+    throw new Error(
+      'Screen capture returned an empty image. Grant macOS Screen Recording permission to NEURA in System Settings > Privacy & Security > Screen Recording and restart NEURA.',
+    )
+  }
+
+  const jpegBuffer = matched.thumbnail.toJPEG(90)
+  if (!jpegBuffer || jpegBuffer.byteLength === 0) {
+    throw new Error(
+      'Failed to encode screen capture. Verify macOS Screen Recording permission in System Settings > Privacy & Security > Screen Recording.',
+    )
+  }
+
+  const allDisplays = screen.getAllDisplays()
+  const primaryId = screen.getPrimaryDisplay().id
+  const displayIndex = allDisplays.findIndex((d) => d.id === display.id)
+  const displayLabel =
+    display.label?.trim() ||
+    (display.id === primaryId
+      ? 'Primary Display'
+      : `Display ${displayIndex >= 0 ? displayIndex + 1 : 1}`)
+
+  return {
+    captureId: `snipcap_${Date.now()}_${randomBytes(4).toString('hex')}`,
+    displayId: String(display.id),
+    displayLabel,
+    bounds: {
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+    },
+    scaleFactor,
+    imageDataUrl: `data:image/jpeg;base64,${jpegBuffer.toString('base64')}`,
+    capturedAt: Date.now(),
+  }
+}
+
+function closeSnipSelectWindow(): void {
+  if (!snipSelectWindow) return
+  const win = snipSelectWindow
+  snipSelectWindow = null
+  if (!win.isDestroyed()) {
+    try {
+      win.close()
+    } catch {
+      // Ignore window teardown races.
+    }
+  }
+}
+
+function closeSnipCardWindow(): void {
+  if (!snipCardWindow) return
+  const win = snipCardWindow
+  snipCardWindow = null
+  if (!win.isDestroyed()) {
+    try {
+      win.close()
+    } catch {
+      // Ignore window teardown races.
+    }
+  }
+}
+
+function closeSnipWindows(): void {
+  closeSnipSelectWindow()
+  closeSnipCardWindow()
+  pendingSnipCapture = null
+}
+
+function openSnipSelectorWindow(capture: SnipCapturePayload): BrowserWindow {
+  closeSnipSelectWindow()
+
+  const { url, isTrusted } = resolveRendererWindowTarget('snip-select')
+  const win = new BrowserWindow({
+    x: Math.round(capture.bounds.x),
+    y: Math.round(capture.bounds.y),
+    width: Math.round(capture.bounds.width),
+    height: Math.round(capture.bounds.height),
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    resizable: false,
+    fullscreenable: false,
+    movable: false,
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      preload: join(__dirname, 'preload.cjs'),
+    },
+  })
+
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isTrusted(targetUrl)) {
+      event.preventDefault()
+    }
+  })
+
+  try {
+    win.setAlwaysOnTop(true, 'screen-saver')
+    if (process.platform === 'darwin') {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    }
+  } catch {
+    // Ignore macOS window-level quirks.
+  }
+
+  try {
+    win.setContentProtection(Boolean(storedConfig.privacySettings.enabled))
+  } catch {
+    // Ignore platform content-protection quirks.
+  }
+
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show()
+      win.focus()
+    }
+  })
+
+  win.on('closed', () => {
+    if (snipSelectWindow === win) {
+      snipSelectWindow = null
+    }
+  })
+
+  snipSelectWindow = win
+  void win.loadURL(url)
+  return win
+}
+
+function computeSnipCardBounds(
+  anchorRect?: SnipRect,
+  displayBounds?: { x: number; y: number; width: number; height: number },
+): { x: number; y: number; width: number; height: number } {
+  let targetDisplay = screen.getPrimaryDisplay()
+  try {
+    if (displayBounds) {
+      targetDisplay =
+        screen.getDisplayNearestPoint({
+          x: Math.round(displayBounds.x + displayBounds.width / 2),
+          y: Math.round(displayBounds.y + displayBounds.height / 2),
+        }) ?? targetDisplay
+    } else {
+      targetDisplay =
+        screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ?? targetDisplay
+    }
+  } catch {
+    targetDisplay = screen.getPrimaryDisplay()
+  }
+
+  const workArea = targetDisplay.workArea
+  const margin = 14
+  const width = Math.min(480, Math.max(380, workArea.width - margin * 2))
+  const height = Math.min(580, Math.max(420, workArea.height - margin * 2))
+
+  let x = workArea.x + workArea.width - width - margin
+  let y = workArea.y + Math.max(margin, Math.round((workArea.height - height) / 2))
+
+  if (anchorRect) {
+    const originX = displayBounds ? displayBounds.x : targetDisplay.bounds.x
+    const originY = displayBounds ? displayBounds.y : targetDisplay.bounds.y
+    const absX = originX + anchorRect.x
+    const absY = originY + anchorRect.y
+
+    const rightCandidate = absX + anchorRect.width + 16
+    const leftCandidate = absX - width - 16
+    if (rightCandidate + width <= workArea.x + workArea.width - margin) {
+      x = rightCandidate
+    } else if (leftCandidate >= workArea.x + margin) {
+      x = leftCandidate
+    } else {
+      x = absX + Math.round((anchorRect.width - width) / 2)
+    }
+    y = absY
+  }
+
+  const clampedX = Math.max(
+    workArea.x + margin,
+    Math.min(Math.round(x), workArea.x + workArea.width - width - margin),
+  )
+  const clampedY = Math.max(
+    workArea.y + margin,
+    Math.min(Math.round(y), workArea.y + workArea.height - height - margin),
+  )
+
+  return { x: clampedX, y: clampedY, width: Math.round(width), height: Math.round(height) }
+}
+
+function openOrFocusSnipCardWindow(
+  anchorRect?: SnipRect,
+  displayBounds?: { x: number; y: number; width: number; height: number },
+): BrowserWindow {
+  const bounds = computeSnipCardBounds(anchorRect, displayBounds)
+
+  if (snipCardWindow && !snipCardWindow.isDestroyed()) {
+    if (anchorRect) {
+      snipCardWindow.setBounds(bounds, true)
+    }
+    try {
+      snipCardWindow.setAlwaysOnTop(true, 'floating')
+      snipCardWindow.setContentProtection(Boolean(storedConfig.privacySettings.enabled))
+    } catch {
+      // Ignore platform window quirks.
+    }
+    if (snipCardWindow.isMinimized()) snipCardWindow.restore()
+    snipCardWindow.show()
+    snipCardWindow.focus()
+    snipCardWindow.webContents.send('neura-event', {
+      channel: 'snip_state',
+      payload: currentSnipCardState,
+    } satisfies DesktopEvent)
+    return snipCardWindow
+  }
+
+  const { url, isTrusted } = resolveRendererWindowTarget('snip-card')
+  const win = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: 380,
+    minHeight: 420,
+    resizable: true,
+    frame: false,
+    hasShadow: true,
+    alwaysOnTop: true,
+    backgroundColor: '#12151c',
+    title: 'NEURA Quick Snip',
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      preload: join(__dirname, 'preload.cjs'),
+    },
+  })
+
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isTrusted(targetUrl)) {
+      event.preventDefault()
+    }
+  })
+
+  try {
+    win.setAlwaysOnTop(true, 'floating')
+    if (process.platform === 'darwin') {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    }
+    win.setContentProtection(Boolean(storedConfig.privacySettings.enabled))
+  } catch {
+    // Ignore platform window quirks.
+  }
+
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show()
+      win.focus()
+      win.webContents.send('neura-event', {
+        channel: 'snip_state',
+        payload: currentSnipCardState,
+      } satisfies DesktopEvent)
+    }
+  })
+
+  win.webContents.on('did-finish-load', () => {
+    if (!win.isDestroyed()) {
+      win.webContents.send('neura-event', {
+        channel: 'snip_state',
+        payload: currentSnipCardState,
+      } satisfies DesktopEvent)
+    }
+  })
+
+  win.on('closed', () => {
+    if (snipCardWindow === win) {
+      snipCardWindow = null
+    }
+  })
+
+  snipCardWindow = win
+  void win.loadURL(url)
+  return win
+}
+
+async function startRegionSnipFlow(
+  mode: SnipMode = 'research',
+  question?: string,
+): Promise<{ ok: true; captureId: string }> {
+  const capture = await captureActiveDisplayForSnip()
+  pendingSnipCapture = capture
+  currentSnipCardState = {
+    ...currentSnipCardState,
+    mode,
+    ...(question ? { question } : {}),
+  }
+  openSnipSelectorWindow(capture)
+  return { ok: true, captureId: capture.captureId }
+}
+
+async function runSnipAnalysis(params: {
+  croppedImage: string
+  mode: SnipMode
+  question?: string
+  previousAnswer?: string
+}): Promise<SnipAnalysisResult> {
+  const geminiKey = getGeminiKey()
+  const configuredModel = storedConfig.model?.trim() || undefined
+  const isOllamaConfigured = storedConfig.provider === 'ollama' && Boolean(configuredModel)
+  const startedAt = Date.now()
+
+  const recordSuccess = (result: SnipAnalysisResult, providerName: string) => {
+    if (providerName === 'gemini') {
+      healthMonitor.recordSuccess('gemini', result.latencyMs)
+    }
+    auditLogStore?.append({
+      category: 'vision',
+      title: `Quick Snip (${result.category})`,
+      summary: `${result.mode} mode via ${result.model} (${result.latencyMs}ms, ${result.citations.length} source${result.citations.length === 1 ? '' : 's'}).`,
+      status: 'completed',
+      durationMs: result.latencyMs,
+    })
+  }
+
+  if (isOllamaConfigured) {
+    try {
+      const result = await analyzeSnipImage({
+        croppedImage: params.croppedImage,
+        mode: params.mode,
+        question: params.question,
+        previousAnswer: params.previousAnswer,
+        ollamaModel: configuredModel,
+      })
+      recordSuccess(result, 'ollama')
+      return result
+    } catch (ollamaErr) {
+      if (!geminiKey) {
+        const errMsg = ollamaErr instanceof Error ? ollamaErr.message : 'Snip analysis failed.'
+        auditLogStore?.append({
+          category: 'vision',
+          title: 'Quick Snip failed',
+          summary: errMsg,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+        })
+        throw ollamaErr
+      }
+      // Fall back to Gemini when local Ollama vision model fails and a Gemini key is available.
+    }
+  }
+
+  try {
+    const result = await analyzeSnipImage({
+      croppedImage: params.croppedImage,
+      mode: params.mode,
+      question: params.question,
+      previousAnswer: params.previousAnswer,
+      geminiApiKey: geminiKey || undefined,
+      geminiModel: storedConfig.provider === 'gemini' ? configuredModel : undefined,
+      ollamaModel: isOllamaConfigured ? configuredModel : undefined,
+    })
+    recordSuccess(result, geminiKey ? 'gemini' : 'offline')
+    return result
+  } catch (err) {
+    if (geminiKey) {
+      healthMonitor.recordFailure('gemini', err)
+    }
+    const errMsg = err instanceof Error ? err.message : 'Snip analysis failed.'
+    auditLogStore?.append({
+      category: 'vision',
+      title: 'Quick Snip failed',
+      summary: errMsg,
+      status: 'failed',
+      durationMs: Date.now() - startedAt,
+    })
+    throw err
+  }
+}
+
 function createWindow(): BrowserWindow {
   const devUrl = resolveDevUrl()
   const uiIndexPath = join(__dirname, 'ui/index.html')
@@ -1667,8 +2309,50 @@ function refreshTrayMenu(): void {
   const privacyShortcuts = storedConfig.privacySettings.shortcuts
   const privacyEnabled = Boolean(storedConfig.privacySettings.enabled)
   const cleanShareActive = cleanShareRuntime.active
+  const shadowStatus = shadowManager.getState().status
+  const shadowActive = shadowStatus === 'observing' || shadowStatus === 'paused'
 
   const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'Quick Snip Region (⌘⇧A)',
+      click: () => {
+        void startRegionSnipFlow('research').catch((err) => {
+          const message =
+            err instanceof Error ? err.message : 'Unable to start region snip.'
+          emitSnipState({
+            ...currentSnipCardState,
+            status: 'error',
+            error: message,
+          })
+          openOrFocusSnipCardWindow()
+        })
+      },
+    },
+    {
+      label: shadowActive
+        ? 'Finish Shadow Mode (Review Steps)'
+        : 'Start Shadow Mode (Watch Me Work)',
+      click: () => {
+        if (shadowActive) {
+          stopShadowWatchers()
+          const next = shadowManager.finish()
+          emitShadowState(next)
+          revealWindow()
+        } else {
+          void startShadowSession({})
+            .then((state) => {
+              auditLogStore?.append({
+                category: 'workflow',
+                title: 'Shadow Mode started',
+                summary: `Started passive Shadow Mode observation on ${state.surface} from system tray.`,
+                status: 'info',
+                surface: state.surface,
+              })
+            })
+            .catch(() => {})
+        }
+      },
+    },
     {
       label: 'Toggle Floating HUD (⌘⇧Space)',
       click: () => {
@@ -1732,6 +2416,10 @@ function refreshTrayMenu(): void {
       label: 'Quit NEURA',
       click: () => {
         desktopTeachWatcher.stop()
+        stopShadowWatchers()
+        shadowManager.discard()
+        hideScreenSpotlight(true)
+        closeSnipWindows()
         workflowScheduler?.stop()
         appTray?.destroy()
         appTray = null
@@ -1797,7 +2485,10 @@ async function stopTeachInternal(): Promise<RecordedEvent[]> {
 
 async function triggerEmergencyStop(): Promise<void> {
   desktopTeachWatcher.stop()
+  stopShadowWatchers()
+  emitShadowState(shadowManager.discard())
   hideScreenSpotlight()
+  closeSnipWindows()
   emitDesktopEvent({ channel: 'emergency', message: 'Emergency stop triggered.' })
   auditLogStore?.append({
     category: 'safety',
@@ -1853,6 +2544,23 @@ function registerShortcuts(): void {
     })
   } catch {
     // Ignore invalid accelerator strings.
+  }
+
+  try {
+    globalShortcut.register(DEFAULT_SNIP_SHORTCUT, () => {
+      void startRegionSnipFlow('research').catch((err) => {
+        const message =
+          err instanceof Error ? err.message : 'Unable to start region snip.'
+        emitSnipState({
+          ...currentSnipCardState,
+          status: 'error',
+          error: message,
+        })
+        openOrFocusSnipCardWindow()
+      })
+    })
+  } catch {
+    // Ignore OS-occupied or invalid accelerator strings.
   }
 
   const conflicts = getPrivacyShortcutConflicts()
@@ -2486,6 +3194,7 @@ function escapeHtml(text: string): string {
 async function writeTextToMacNotesOrTextEdit(
   appName: 'Notes' | 'TextEdit',
   content: string,
+  customTitle?: string,
 ): Promise<string> {
   if (appName !== 'Notes' && appName !== 'TextEdit') {
     throw new Error('Writing summaries is supported for Notes and TextEdit only.')
@@ -2498,7 +3207,7 @@ async function writeTextToMacNotesOrTextEdit(
     throw new Error(`Cannot write empty content to ${appName}.`)
   }
 
-  const title = 'NEURA Screen Summary'
+  const title = customTitle?.trim() || 'NEURA Screen Summary'
   const script = appName === 'Notes' ? MAC_NOTES_WRITE_SCRIPT : MAC_TEXTEDIT_WRITE_SCRIPT
   const payload =
     appName === 'Notes'
@@ -5300,9 +6009,433 @@ async function handleRequest(req: Request): Promise<unknown> {
     case 'listOllamaModels':
       return discoverLocalOllamaModels()
 
+    case 'startRegionSnip': {
+      try {
+        return await startRegionSnipFlow(req.mode ?? 'research', req.question)
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Unable to start region snip.'
+        return { ok: false, error: message }
+      }
+    }
+
+    case 'getPendingSnipCapture':
+      return pendingSnipCapture
+
+    case 'cancelRegionSnip':
+      closeSnipSelectWindow()
+      pendingSnipCapture = null
+      return { ok: true }
+
+    case 'submitRegionSnip': {
+      if (!isValidSnipRect(req.rect)) {
+        throw new Error('Selected region is too small. Drag a region of at least 24x24 pixels.')
+      }
+      const displayBounds =
+        pendingSnipCapture && pendingSnipCapture.captureId === req.captureId
+          ? pendingSnipCapture.bounds
+          : pendingSnipCapture?.bounds
+      closeSnipSelectWindow()
+      pendingSnipCapture = null
+
+      const mode: SnipMode = req.mode ?? 'research'
+      emitSnipState({
+        status: 'analyzing',
+        croppedImage: req.croppedImage,
+        mode,
+        ...(req.question ? { question: req.question } : {}),
+        result: null,
+        error: null,
+        history: [],
+      })
+      openOrFocusSnipCardWindow(req.rect, displayBounds)
+
+      try {
+        const result = await runSnipAnalysis({
+          croppedImage: req.croppedImage,
+          mode,
+          question: req.question,
+        })
+        emitSnipState({
+          status: 'ready',
+          croppedImage: req.croppedImage,
+          mode,
+          ...(req.question ? { question: req.question } : {}),
+          result,
+          error: null,
+          history: [{ question: req.question?.trim() || 'Initial snip', result }],
+        })
+        return currentSnipCardState
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to analyze snipped region.'
+        emitSnipState({
+          status: 'error',
+          croppedImage: req.croppedImage,
+          mode,
+          ...(req.question ? { question: req.question } : {}),
+          result: null,
+          error: message,
+          history: [],
+        })
+        return currentSnipCardState
+      }
+    }
+
+    case 'analyzeSnipRegion': {
+      const mode: SnipMode = req.mode ?? currentSnipCardState.mode ?? 'research'
+      const prevHistory = currentSnipCardState.history
+      emitSnipState({
+        status: 'analyzing',
+        croppedImage: req.croppedImage,
+        mode,
+        ...(req.question ? { question: req.question } : {}),
+        result: currentSnipCardState.result,
+        error: null,
+        history: prevHistory,
+      })
+
+      try {
+        const result = await runSnipAnalysis({
+          croppedImage: req.croppedImage,
+          mode,
+          question: req.question,
+        })
+        const nextHistory = [
+          ...prevHistory,
+          { question: req.question?.trim() || (mode === 'research' ? 'Deep Verify' : 'Region Snip'), result },
+        ].slice(-20)
+        emitSnipState({
+          status: 'ready',
+          croppedImage: req.croppedImage,
+          mode,
+          ...(req.question ? { question: req.question } : {}),
+          result,
+          error: null,
+          history: nextHistory,
+        })
+        return result
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to analyze snipped region.'
+        emitSnipState({
+          status: 'error',
+          croppedImage: req.croppedImage,
+          mode,
+          ...(req.question ? { question: req.question } : {}),
+          result: currentSnipCardState.result,
+          error: message,
+          history: prevHistory,
+        })
+        throw err
+      }
+    }
+
+    case 'followUpSnip': {
+      const mode: SnipMode = req.mode ?? currentSnipCardState.mode ?? 'research'
+      const previousAnswer = req.previousAnswer ?? currentSnipCardState.result?.directAnswer
+      const prevHistory = currentSnipCardState.history
+      const prevResult = currentSnipCardState.result
+
+      emitSnipState({
+        status: 'analyzing',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result: prevResult,
+        error: null,
+        history: prevHistory,
+      })
+
+      try {
+        const result = await runSnipAnalysis({
+          croppedImage: req.croppedImage,
+          mode,
+          question: req.question,
+          previousAnswer,
+        })
+        const nextHistory = [...prevHistory, { question: req.question, result }].slice(-20)
+        emitSnipState({
+          status: 'ready',
+          croppedImage: req.croppedImage,
+          mode,
+          question: req.question,
+          result,
+          error: null,
+          history: nextHistory,
+        })
+        return result
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to answer follow-up question.'
+        emitSnipState({
+          status: 'error',
+          croppedImage: req.croppedImage,
+          mode,
+          question: req.question,
+          result: prevResult,
+          error: message,
+          history: prevHistory,
+        })
+        throw err
+      }
+    }
+
+    case 'getSnipCardState':
+      return currentSnipCardState
+
+    case 'closeSnipCard':
+      closeSnipCardWindow()
+      return { ok: true }
+
+    case 'copySnipText':
+      clipboard.writeText(req.text)
+      return { ok: true }
+
+    case 'saveSnipToNotes': {
+      if (process.platform === 'darwin') {
+        const message = await writeTextToMacNotesOrTextEdit('Notes', req.body, req.title)
+        return { ok: true, message }
+      }
+      clipboard.writeText(`${req.title}\n\n${req.body}`)
+      return {
+        ok: true,
+        message: 'Apple Notes is macOS-only. Copied the note to your clipboard instead.',
+      }
+    }
+
+    case 'summarizeMeetingTranscript': {
+      const geminiKey = getGeminiKey()
+      const geminiModel =
+        storedConfig.provider !== 'ollama' ? storedConfig.model?.trim() || undefined : undefined
+      const result = await summarizeMeetingWithAI({
+        title: req.title,
+        mode: req.mode,
+        transcript: req.transcript,
+        existingTakeaways: req.existingTakeaways,
+        existingActions: req.existingActions,
+        geminiApiKey: geminiKey || undefined,
+        geminiModel,
+      })
+      if (geminiKey && result.model !== 'local-heuristic') {
+        healthMonitor.recordSuccess('gemini', result.latencyMs)
+      }
+      auditLogStore?.append({
+        category: 'voice',
+        title: `Meeting summary (${req.mode})`,
+        summary: `Summarized ${req.transcript.length} transcript ${req.transcript.length === 1 ? 'entry' : 'entries'} via ${result.model} (${result.keyTakeaways.length} takeaways, ${result.actionItems.length} actions, ${result.latencyMs}ms).`,
+        status: 'completed',
+        durationMs: result.latencyMs,
+      })
+      return {
+        summary: result.summary,
+        keyTakeaways: result.keyTakeaways,
+        actionItems: result.actionItems,
+        model: result.model,
+        latencyMs: result.latencyMs,
+      }
+    }
+
+    case 'answerMeetingQuestion': {
+      const geminiKey = getGeminiKey()
+      const geminiModel =
+        storedConfig.provider !== 'ollama' ? storedConfig.model?.trim() || undefined : undefined
+      const answer = await answerMeetingQuestionWithAI({
+        question: req.question,
+        mode: req.mode,
+        recentTranscript: req.recentTranscript,
+        geminiApiKey: geminiKey || undefined,
+        geminiModel,
+      })
+      if (geminiKey && answer.model !== 'local-fallback') {
+        healthMonitor.recordSuccess('gemini', answer.latencyMs)
+      }
+      auditLogStore?.append({
+        category: 'voice',
+        title: `Meeting quick answer (${req.mode})`,
+        summary: `Answered live question via ${answer.model} (${answer.keyPoints.length} key points, ${answer.latencyMs}ms).`,
+        status: 'completed',
+        durationMs: answer.latencyMs,
+      })
+      return answer
+    }
+
+    case 'exportMeetingNotes': {
+      const markdown = formatMeetingMarkdown({
+        title: req.title,
+        mode: req.mode,
+        summary: req.summary,
+        keyTakeaways: req.keyTakeaways,
+        actionItems: req.actionItems,
+        quickAnswers: req.quickAnswers,
+        transcript: req.transcript,
+      })
+
+      if (req.format === 'notes') {
+        const cleanTitle = scrubTranscriptSecrets(req.title).trim().slice(0, 120) || 'NEURA Meeting Notes'
+        if (process.platform === 'darwin') {
+          const message = await writeTextToMacNotesOrTextEdit('Notes', markdown, cleanTitle)
+          auditLogStore?.append({
+            category: 'voice',
+            title: 'Exported meeting notes (Apple Notes)',
+            summary: `Sent ${req.keyTakeaways.length} takeaways, ${req.actionItems.length} actions, and ${req.transcript.length} transcript entries to Apple Notes.`,
+            status: 'completed',
+          })
+          return {
+            exported: true,
+            format: 'notes' as const,
+            message,
+            markdown,
+          }
+        }
+        clipboard.writeText(markdown)
+        auditLogStore?.append({
+          category: 'voice',
+          title: 'Exported meeting notes (Clipboard fallback)',
+          summary: `Copied ${req.keyTakeaways.length} takeaways and ${req.actionItems.length} actions to clipboard (Apple Notes requires macOS).`,
+          status: 'completed',
+        })
+        return {
+          exported: true,
+          format: 'notes' as const,
+          message: 'Apple Notes is macOS-only. Copied the meeting notes Markdown to your clipboard instead.',
+          markdown,
+        }
+      }
+
+      const notesDir = resolve(homedir(), 'Documents', 'NEURA-Meeting-Notes')
+      mkdirSync(notesDir, { recursive: true })
+      const now = new Date()
+      const dateStamp = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}-${String(now.getUTCHours()).padStart(2, '0')}${String(now.getUTCMinutes()).padStart(2, '0')}`
+      const safeName = sanitizeMeetingFilename(req.title)
+      const resolvedPath = resolve(notesDir, `${safeName}-${dateStamp}.md`)
+      if (!resolvedPath.startsWith(`${notesDir}${sep}`)) {
+        throw new Error('Refused to write meeting notes outside NEURA-Meeting-Notes.')
+      }
+      writeFileSync(resolvedPath, markdown, { encoding: 'utf8', mode: 0o600 })
+      auditLogStore?.append({
+        category: 'voice',
+        title: 'Exported meeting notes (Markdown)',
+        summary: `Saved to ${resolvedPath} (${req.keyTakeaways.length} takeaways, ${req.actionItems.length} actions, ${req.transcript.length} transcript entries).`,
+        status: 'completed',
+      })
+      return {
+        exported: true,
+        format: 'markdown' as const,
+        filePath: resolvedPath,
+        message: `Saved Markdown notes to ${resolvedPath}`,
+        markdown,
+      }
+    }
+
+    case 'startShadowMode': {
+      const state = await startShadowSession({
+        surface: req.surface,
+        targetLabel: req.targetLabel,
+      })
+      auditLogStore?.append({
+        category: 'workflow',
+        title: 'Shadow Mode started',
+        summary: `Started passive Shadow Mode observation on ${state.surface}${state.targetLabel ? ` (${state.targetLabel})` : ''}.`,
+        status: 'info',
+        surface: state.surface,
+      })
+      return state
+    }
+
+    case 'pauseShadowMode': {
+      shadowTeachWatcher?.pause()
+      if (shadowBrowserRecording && isBrowserDriver(activeDriver)) {
+        try {
+          activeDriver.pauseRecording()
+        } catch {
+          // Ignore pause failures if driver closed.
+        }
+      }
+      const state = shadowManager.pause()
+      emitShadowState(state)
+      return state
+    }
+
+    case 'resumeShadowMode': {
+      const state = shadowManager.resume()
+      if (state.status === 'observing') {
+        if (shadowTeachWatcher) {
+          shadowTeachWatcher.resume()
+        } else if (process.platform === 'darwin' && (!shadowBrowserRecording || state.surface === 'mac')) {
+          shadowTeachWatcher = new DesktopTeachWatcher({
+            pollFrontmost: () => getCurrentFrontmostApp(),
+            pollBrowserUrl: (appName) => getActiveMacBrowserUrl(appName),
+            onEvent: (evt) => {
+              const next = shadowManager.observeEvent(evt)
+              emitShadowState(next)
+            },
+          })
+          shadowTeachWatcher.start()
+        }
+        if (shadowBrowserRecording && isBrowserDriver(activeDriver)) {
+          try {
+            activeDriver.resumeRecording()
+          } catch {
+            // Ignore resume failures if driver closed.
+          }
+        }
+        startShadowIdleTimer()
+      }
+      emitShadowState(state)
+      return state
+    }
+
+    case 'finishShadowMode': {
+      stopShadowWatchers()
+      const state = shadowManager.finish()
+      emitShadowState(state)
+      return state
+    }
+
+    case 'discardShadowMode': {
+      stopShadowWatchers()
+      const state = shadowManager.discard()
+      emitShadowState(state)
+      return state
+    }
+
+    case 'getShadowState': {
+      return shadowManager.getState()
+    }
+
+    case 'recordShadowDemoEvent': {
+      const state = shadowManager.observeEvent(req.event)
+      emitShadowState(state)
+      return state
+    }
+
+    case 'saveShadowWorkflow': {
+      const wf = compileShadowTimelineToWorkflow({
+        name: req.name,
+        description: req.description,
+        timeline: req.timeline,
+        surface: req.surface,
+        targetUrl: req.targetUrl,
+      })
+      const saved = workflowStore.save(wf)
+      workflowVersionStore.recordSnapshot(saved, 'Saved from NEURA Shadow Mode')
+      stopShadowWatchers()
+      const cleared = shadowManager.discard()
+      emitShadowState(cleared)
+      auditLogStore?.append({
+        category: 'workflow',
+        title: saved.name,
+        summary: `Saved NEURA Shadow Mode workflow (${saved.steps.length} step${saved.steps.length === 1 ? '' : 's'}) to library.`,
+        status: 'completed',
+        surface: saved.surface,
+      })
+      return saved
+    }
+
     case 'quit':
       desktopTeachWatcher.stop()
+      stopShadowWatchers()
+      shadowManager.discard()
       hideScreenSpotlight(true)
+      closeSnipWindows()
       workflowScheduler?.stop()
       appTray?.destroy()
       appTray = null
@@ -5378,7 +6511,15 @@ app.whenReady().then(async () => {
   }
 
   ipcMain.handle('neura', async (event, rawRequest: unknown) => {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+    const isAuthorizedSender =
+      (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) ||
+      (snipSelectWindow &&
+        !snipSelectWindow.isDestroyed() &&
+        event.sender === snipSelectWindow.webContents) ||
+      (snipCardWindow &&
+        !snipCardWindow.isDestroyed() &&
+        event.sender === snipCardWindow.webContents)
+    if (!isAuthorizedSender) {
       throw new Error('Unauthorized IPC sender.')
     }
     const parsed = requestSchema.safeParse(rawRequest)
@@ -5449,7 +6590,10 @@ app.whenReady().then(async () => {
 
 app.on('will-quit', () => {
   desktopTeachWatcher.stop()
+  stopShadowWatchers()
+  shadowManager.discard()
   hideScreenSpotlight(true)
+  closeSnipWindows()
   globalShortcut.unregisterAll()
   workflowScheduler?.stop()
   appTray?.destroy()

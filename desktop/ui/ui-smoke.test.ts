@@ -325,4 +325,162 @@ describe('NEURA Desktop UI Smoke Test (built dist-desktop/ui)', () => {
 
     expect(errors).toEqual([])
   }, 20_000)
+
+  it('runs Global Screen-Region Snip (Cmd+Shift+A) drag selection, follow-up question, copy, and close with zero runtime errors', async () => {
+    const { page, errors } = await openRenderer()
+
+    await page.getByTestId('dashboard-view').waitFor({ state: 'visible', timeout: 5000 })
+    await page.getByTestId('topbar-snip-btn').click()
+
+    const snipOverlay = page.getByRole('dialog', { name: 'NEURA Quick Snip region selector' })
+    await snipOverlay.waitFor({ state: 'visible', timeout: 5000 })
+
+    // Drag a real selection box across the preview canvas
+    await page.mouse.move(160, 180)
+    await page.mouse.down()
+    await page.mouse.move(540, 390, { steps: 8 })
+    await page.mouse.up()
+
+    const snipModal = page.getByTestId('snip-answer-modal')
+    await snipModal.waitFor({ state: 'visible', timeout: 5000 })
+    await expect
+      .poll(async () => (await snipModal.textContent()) ?? '', { timeout: 5000 })
+      .toContain('Direct Answer')
+    const heroText = (await snipModal.locator('.snip-hero-text').textContent()) ?? ''
+    expect(heroText.trim().length).toBeGreaterThan(10)
+
+    // Submit a follow-up question on the same cropped region
+    const followUpInput = snipModal.getByLabel('Ask a follow-up about this snip')
+    await followUpInput.fill('Explain why HTTP 201 is the right status code')
+    await snipModal.getByLabel('Send follow-up question').click()
+    await expect
+      .poll(async () => (await snipModal.textContent()) ?? '', { timeout: 5000 })
+      .toContain('Explain why HTTP 201 is the right status code')
+
+    // Copy answer and close the card cleanly
+    await snipModal.getByRole('button', { name: /Copy Answer/i }).click()
+    await snipModal.getByRole('button', { name: 'Close Quick Snip' }).click()
+    await snipModal.waitFor({ state: 'hidden', timeout: 5000 })
+
+    expect(errors).toEqual([])
+  }, 20_000)
+
+  it('runs Live Meeting / Study Copilot notes, quick answers, exports, and Floating HUD sync with zero runtime errors', async () => {
+    const { page, errors } = await openRenderer()
+
+    await page.getByTestId('nav-copilot').click()
+    await page.getByTestId('meeting-copilot-panel').waitFor({ state: 'visible', timeout: 5000 })
+    await expect(page.getByTestId('copilot-cleanshare-bar').isVisible()).resolves.toBe(true)
+
+    // Add a live action utterance and verify Key Takeaways + Action Items populate live
+    await page
+      .getByTestId('copilot-utterance-input')
+      .fill('Action item: Ayush will send the Build Break deck by Friday')
+    await page.getByTestId('copilot-add-note-btn').click()
+
+    await expect
+      .poll(async () => (await page.getByTestId('copilot-takeaways-list').textContent()) ?? '', {
+        timeout: 5000,
+      })
+      .toContain('Build Break')
+    await expect
+      .poll(async () => (await page.getByTestId('copilot-actions-list').textContent()) ?? '', {
+        timeout: 5000,
+      })
+      .toContain('Build Break deck')
+    await expect(page.getByTestId('copilot-actions-list').textContent()).resolves.toContain('Ayush')
+
+    // Add a live question utterance and verify a Quick Answer card appears live
+    await page
+      .getByTestId('copilot-utterance-input')
+      .fill('What is the difference between Clean Share and setContentProtection?')
+    await page.getByTestId('copilot-add-note-btn').click()
+
+    await expect
+      .poll(async () => (await page.getByTestId('copilot-answers-list').textContent()) ?? '', {
+        timeout: 5000,
+      })
+      .toContain('What is the difference between Clean Share and setContentProtection?')
+    await expect(page.getByTestId('copilot-answers-list').textContent()).resolves.toContain(
+      'ScreenCaptureKit',
+    )
+
+    // Trigger both export buttons cleanly
+    await page.getByTestId('copilot-export-notes-btn').click()
+    await expect
+      .poll(() => page.getByTestId('copilot-export-notes-btn').isEnabled(), { timeout: 5000 })
+      .toBe(true)
+    await expect
+      .poll(async () => (await page.getByTestId('toast-banner').textContent()) ?? '', {
+        timeout: 5000,
+      })
+      .toContain('notes')
+
+    await page.getByTestId('copilot-export-md-btn').click()
+    await expect
+      .poll(() => page.getByTestId('copilot-export-md-btn').isEnabled(), { timeout: 5000 })
+      .toBe(true)
+    await expect
+      .poll(async () => (await page.getByTestId('toast-banner').textContent()) ?? '', {
+        timeout: 5000,
+      })
+      .toContain('Markdown')
+
+    // Switch to Floating Companion HUD and verify live session syncs into Meeting Copilot tab
+    await page.getByTestId('mode-switch-overlay').click()
+    const overlay = page.getByTestId('floating-overlay')
+    await overlay.waitFor({ state: 'visible', timeout: 5000 })
+    await overlay.getByTestId('overlay-tab-copilot').click()
+    await overlay.getByTestId('meeting-copilot-panel').waitFor({ state: 'visible', timeout: 5000 })
+    await expect(overlay.getByTestId('copilot-takeaways-list').textContent()).resolves.toContain(
+      'Build Break',
+    )
+    await expect(overlay.getByTestId('copilot-answers-list').textContent()).resolves.toContain(
+      'Clean Share',
+    )
+
+    expect(errors).toEqual([])
+  }, 20_000)
+
+  it('runs NEURA Shadow Mode observation demo, proactive suggestion review, step edit, and save into Workflow Studio with zero runtime errors', async () => {
+    const { page, errors } = await openRenderer()
+
+    // 1. Navigate to Teach & Studio and confirm Shadow Mode panel renders
+    await page.getByTestId('nav-studio').click()
+    await page.getByTestId('shadow-mode-panel').waitFor({ state: 'visible', timeout: 5000 })
+    await expect(page.getByTestId('shadow-demo-btn').isVisible()).resolves.toBe(true)
+
+    // 2. Run the Browser Shadow Demo and wait for the proactive review card
+    await page.getByTestId('shadow-demo-btn').click()
+    const reviewCard = page.getByTestId('shadow-review-card')
+    await reviewCard.waitFor({ state: 'visible', timeout: 5000 })
+
+    // 3. Verify the proactive suggestion prompt and top bar review pill
+    const reviewText = (await reviewCard.textContent()) ?? ''
+    expect(reviewText).toMatch(
+      /I noticed you performed \d+ steps.*Would you like me to save them as a workflow/i,
+    )
+    await expect(page.getByTestId('topbar-shadow-pill').isVisible()).resolves.toBe(true)
+    await expect(page.getByTestId('topbar-shadow-pill').textContent()).resolves.toContain(
+      'Review Shadow Workflow',
+    )
+
+    // 4. Edit workflow name and first step label before saving
+    await page.getByTestId('shadow-workflow-name-input').fill('Wireless Keyboard Shadow Flow')
+    await page.getByTestId('shadow-step-label-0').fill('Open Switchboard Product Catalog')
+
+    // 5. Save & Open in Studio, verify review card closes and new workflow is selected in Studio
+    await page.getByTestId('shadow-save-btn').click()
+    await reviewCard.waitFor({ state: 'hidden', timeout: 5000 })
+    await expect
+      .poll(async () => (await page.getByTestId('workflow-canvas').textContent()) ?? '', {
+        timeout: 5000,
+      })
+      .toContain('Wireless Keyboard Shadow Flow')
+    await expect(page.getByTestId('workflow-canvas').textContent()).resolves.toContain(
+      'Open Switchboard Product Catalog',
+    )
+
+    expect(errors).toEqual([])
+  }, 20_000)
 })

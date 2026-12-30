@@ -92,12 +92,24 @@ This is a simple, timed walkthrough for showing NEURA live in 3 minutes: Clean S
 
 ---
 
+## Optional 30-Second Bonus Showcases
+
+If you have an extra minute during Q&A, these four features are great crowd-pleasers:
+
+- **Global Screen-Region Snip (`Cmd+Shift+A`):** Press `Cmd+Shift+A` over any code error, MCQ question, or chart, drag a box, and show the floating Answer Card with a direct answer, confidence meter, copyable fix, clickable Google Search citations (`Research + Cite`), and inline follow-up question.
+- **Continuous Hands-Free Voice (`Auto-Listen`):** Toggle **Auto-Listen**, say *"Open Brave and open the new tab YouTube"*, wait for Brave to take focus, and immediately say *"Search lofi beats"* without switching back to NEURA.
+- **Live Meeting / Study Copilot (On Top of Clean Share):** While `NEURA - Clean Share` is streaming, open the Floating HUD (`Cmd+Shift+Space`), switch to the **Copilot** tab, and show rolling Key Takeaways, instant Quick Answers, interactive Action Items, and 1-click export to **macOS Notes** or **Markdown**.
+- **NEURA Shadow Mode:** Open **Teach & Studio** (or say *"Watch me work"*), start **Shadow Mode**, click through a short browser task, and show the proactive *"I noticed you performed N steps. Would you like me to save them as a workflow?"* review card where you can rename steps or toggle Approval Gates before saving.
+
+---
+
 ## Hotkey Reference
 
 | Shortcut | Action |
 | --- | --- |
-| `Cmd+Shift+Space` | Toggle Floating Companion HUD |
-| `Cmd+K` | Open Command Palette |
+| `Cmd+Shift+A` | **Global Screen-Region Snip** (drag any region for an instant floating Answer Card) |
+| `Cmd+Shift+Space` | Toggle Floating Companion HUD (`Assistant` and `Meeting Copilot` tabs) |
+| `Cmd+K` | Open Command Palette (tabs, Quick Snip, Shadow Mode, saved workflows) |
 | `Cmd+Shift+S` | Start or stop **Clean Share** (`NEURA - Clean Share`) |
 | `Cmd+Shift+P` | Toggle Privacy Mode |
 | `Cmd+Shift+H` | Instantly hide or restore all NEURA windows (`Ctrl+Shift+H` on Windows/Linux) |

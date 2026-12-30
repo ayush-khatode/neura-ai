@@ -594,3 +594,155 @@ export type PrivacyStatePayload = {
   status: CleanShareStatus
   shortcutConflicts: ShortcutConflict[]
 }
+
+export type SnipMode = 'fast' | 'research'
+
+export type SnipCategory =
+  | 'mcq'
+  | 'code_error'
+  | 'math'
+  | 'chart_data'
+  | 'ui_help'
+  | 'concept'
+  | 'general'
+
+export type SnipRect = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type SnipCitation = {
+  title: string
+  url: string
+}
+
+export type SnipCapturePayload = {
+  captureId: string
+  displayId: string
+  displayLabel: string
+  bounds: { x: number; y: number; width: number; height: number }
+  scaleFactor: number
+  imageDataUrl: string
+  capturedAt: number
+}
+
+export type SnipAnalysisResult = {
+  id: string
+  category: SnipCategory
+  directAnswer: string
+  confidence: number
+  explanation: string
+  keyPoints: string[]
+  citations: SnipCitation[]
+  codeFix?: string
+  extractedText?: string
+  suggestedFollowUps: string[]
+  model: string
+  latencyMs: number
+  grounded: boolean
+  mode: SnipMode
+  question?: string
+  croppedImage: string
+  capturedAt: number
+}
+
+export type SnipCardState = {
+  status: 'idle' | 'analyzing' | 'ready' | 'error'
+  croppedImage: string | null
+  mode: SnipMode
+  question?: string
+  result: SnipAnalysisResult | null
+  error: string | null
+  history: Array<{ question: string; result: SnipAnalysisResult }>
+}
+
+export type MeetingCopilotMode = 'meeting' | 'study' | 'interview'
+
+export type MeetingTranscriptEntry = {
+  id: string
+  text: string
+  timestamp: number
+  isQuestion: boolean
+}
+
+export type MeetingActionItem = {
+  id: string
+  text: string
+  owner?: string
+  dueHint?: string
+  done?: boolean
+}
+
+export type MeetingQuickAnswer = {
+  id: string
+  question: string
+  answer: string
+  keyPoints: string[]
+  model: string
+  latencyMs: number
+  timestamp: number
+}
+
+export type MeetingCopilotSession = {
+  sessionId: string
+  title: string
+  mode: MeetingCopilotMode
+  active: boolean
+  startedAt: number
+  updatedAt: number
+  transcript: MeetingTranscriptEntry[]
+  keyTakeaways: string[]
+  actionItems: MeetingActionItem[]
+  quickAnswers: MeetingQuickAnswer[]
+  summary: string
+}
+
+export type ShadowSessionStatus = 'idle' | 'observing' | 'paused' | 'ready_to_review'
+
+export type ShadowTimelineStep = {
+  id: string
+  eventId: string
+  order: number
+  label: string
+  detail: string
+  actionKind: string
+  surface: 'browser' | 'mac'
+  selector?: string
+  targetLabel?: string
+  value?: string
+  url?: string
+  appName?: string
+  site?: string
+  variableHint?: string
+  requiresApproval: boolean
+  included: boolean
+  timestamp: number
+}
+
+export type ShadowSuggestion = {
+  sessionId: string
+  suggestedName: string
+  summary: string
+  promptMessage: string
+  surface: 'browser' | 'mac'
+  targetUrl?: string
+  stepCount: number
+  detectedVariables: Array<{ key: string; label: string; sampleValue: string }>
+  timeline: ShadowTimelineStep[]
+  generatedAt: number
+}
+
+export type ShadowSessionState = {
+  sessionId: string
+  status: ShadowSessionStatus
+  startedAt: number | null
+  lastActivityAt: number | null
+  surface: 'browser' | 'mac'
+  targetLabel: string | null
+  targetUrl?: string
+  rawEventCount: number
+  timeline: ShadowTimelineStep[]
+  suggestion: ShadowSuggestion | null
+}

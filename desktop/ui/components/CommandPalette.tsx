@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   ArrowLeft,
+  BookOpen,
   Brain,
   Command,
   CornerDownLeft,
+  Crop,
   Eye,
   EyeOff,
   GitBranch,
@@ -32,6 +34,7 @@ export type CommandPaletteTab =
   | 'studio'
   | 'screen'
   | 'voice'
+  | 'copilot'
   | 'memory'
   | 'activity'
   | 'marketplace'
@@ -50,6 +53,8 @@ export type CommandPaletteProps = {
   onToggleScreenSharePrivacy: () => Promise<void>
   onToggleOverlay: () => Promise<void>
   onAnalyzeScreen: () => Promise<void>
+  onStartSnip?: () => Promise<void>
+  onStartShadowMode?: () => Promise<void>
   onEmergencyStop: () => Promise<void>
 }
 
@@ -119,6 +124,8 @@ export function CommandPalette({
   onToggleScreenSharePrivacy,
   onToggleOverlay,
   onAnalyzeScreen,
+  onStartSnip,
+  onStartShadowMode,
   onEmergencyStop,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
@@ -179,6 +186,56 @@ export function CommandPalette({
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const quickActions: PaletteItem[] = [
+      {
+        id: 'quick-region-snip',
+        section: 'Quick Actions',
+        title: 'Quick Snip Screen Region',
+        subtitle: 'Drag any area on screen for a fast, researched answer',
+        keywords: 'snip region crop screenshot vision box capture research ask',
+        badge: { label: 'Vision', tone: 'cyan' },
+        shortcut: '⌘⇧A',
+        icon: <Crop size={15} className="text-cyan" />,
+        execute: async () => {
+          onClose()
+          if (onStartSnip) {
+            await onStartSnip()
+          } else {
+            await onAnalyzeScreen()
+          }
+        },
+      },
+      {
+        id: 'quick-shadow-mode',
+        section: 'Quick Actions',
+        title: 'Start Shadow Mode (Watch Me Work)',
+        subtitle: 'Observe your steps passively and suggest a reusable workflow when you finish',
+        keywords: 'shadow mode watch me work observe steps passively record workflow teach',
+        badge: { label: 'Shadow', tone: 'violet' },
+        icon: <Eye size={15} className="text-violet" />,
+        execute: async () => {
+          onClose()
+          if (onStartShadowMode) {
+            await onStartShadowMode()
+          } else {
+            onNavigate('studio')
+          }
+        },
+      },
+      {
+        id: 'quick-meeting-copilot',
+        section: 'Quick Actions',
+        title: 'Open Live Meeting / Study Copilot',
+        subtitle:
+          'Rolling transcription, live takeaways, quick answers & Notes/Markdown export with Clean Share',
+        keywords:
+          'meeting study copilot transcript takeaways action items quick answers notes markdown clean share',
+        badge: { label: 'Copilot', tone: 'violet' },
+        icon: <BookOpen size={15} className="text-violet" />,
+        execute: () => {
+          onNavigate('copilot')
+          onClose()
+        },
+      },
       {
         id: 'quick-analyze-screen',
         section: 'Quick Actions',
@@ -332,6 +389,13 @@ export function CommandPalette({
         icon: <Mic size={15} className="text-cyan" />,
       },
       {
+        tab: 'copilot',
+        title: 'Meeting Copilot',
+        subtitle: 'Rolling transcript, live takeaways, action items & quick answers',
+        keywords: 'copilot meeting study lecture transcript notes clean share',
+        icon: <BookOpen size={15} className="text-violet" />,
+      },
+      {
         tab: 'memory',
         title: 'Persistent Memory',
         subtitle: 'Approved preferences, local-only privacy, and Convex backup',
@@ -381,6 +445,8 @@ export function CommandPalette({
     workflows,
     frontmostApp,
     hideFromScreenShare,
+    onStartSnip,
+    onStartShadowMode,
     onAnalyzeScreen,
     onToggleScreenSharePrivacy,
     onToggleOverlay,

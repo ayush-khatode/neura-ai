@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { BUILTIN_SKILLS, buildSkillPrompt, suggestSkillsForApp } from './skills'
 
 describe('skills registry', () => {
-  it('defines all 6 built-in declarative skills with unique ids and valid metadata', () => {
-    expect(BUILTIN_SKILLS).toHaveLength(6)
+  it('defines all 7 built-in declarative skills with unique ids and valid metadata', () => {
+    expect(BUILTIN_SKILLS).toHaveLength(7)
     const ids = BUILTIN_SKILLS.map((s) => s.id)
-    expect(new Set(ids).size).toBe(6)
+    expect(new Set(ids).size).toBe(7)
     expect(ids).toEqual([
       'solve-screen-question',
       'brave-github-research',
@@ -13,6 +13,7 @@ describe('skills registry', () => {
       'quick-calculator',
       'vision-drive-task',
       'organize-practice-folder',
+      'skill-region-snip',
     ])
 
     for (const skill of BUILTIN_SKILLS) {

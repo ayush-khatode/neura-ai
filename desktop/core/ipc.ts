@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { BackupList, Transfer } from './privateSync'
 import type { Update } from './agent'
 import type {
@@ -10,6 +11,10 @@ import type {
   DisplayInfo,
   ExecutionPlan,
   FrontmostAppInfo,
+  MeetingActionItem,
+  MeetingCopilotMode,
+  MeetingQuickAnswer,
+  MeetingTranscriptEntry,
   MemoryCategory,
   MemoryItem,
   MemorySettings,
@@ -23,7 +28,14 @@ import type {
   RecordedEvent,
   ScreenAnalysis,
   ScreenSource,
+  ShadowSessionState,
+  ShadowTimelineStep,
   SkillDefinition,
+  SnipAnalysisResult,
+  SnipCapturePayload,
+  SnipCardState,
+  SnipMode,
+  SnipRect,
   Surface,
   SystemHealthSnapshot,
   SystemPermissions,
@@ -70,6 +82,8 @@ export type DesktopEvent =
   | { channel: 'emergency'; message: string }
   | { channel: 'voice-trigger' }
   | { channel: 'privacy'; payload: PrivacyStatePayload }
+  | { channel: 'snip_state'; payload: SnipCardState }
+  | { channel: 'shadow_state'; payload: ShadowSessionState }
 
 export type Request =
   | {kind:'reviewBackup'}
@@ -233,6 +247,69 @@ export type Request =
   | { kind: 'hideAssistantInstant' }
   | { kind: 'openScreenRecordingSettings' }
   | { kind: 'listOllamaModels' }
+  | { kind: 'startRegionSnip'; mode?: SnipMode; question?: string }
+  | { kind: 'getPendingSnipCapture' }
+  | {
+      kind: 'submitRegionSnip'
+      captureId: string
+      rect: SnipRect
+      croppedImage: string
+      mode?: SnipMode
+      question?: string
+    }
+  | { kind: 'cancelRegionSnip' }
+  | { kind: 'analyzeSnipRegion'; croppedImage: string; mode?: SnipMode; question?: string }
+  | {
+      kind: 'followUpSnip'
+      croppedImage: string
+      question: string
+      previousAnswer?: string
+      mode?: SnipMode
+    }
+  | { kind: 'getSnipCardState' }
+  | { kind: 'closeSnipCard' }
+  | { kind: 'copySnipText'; text: string }
+  | { kind: 'saveSnipToNotes'; title: string; body: string }
+  | {
+      kind: 'summarizeMeetingTranscript'
+      title: string
+      mode: MeetingCopilotMode
+      transcript: Array<{ text: string; timestamp: number }>
+      existingTakeaways?: string[]
+      existingActions?: string[]
+    }
+  | {
+      kind: 'answerMeetingQuestion'
+      question: string
+      mode: MeetingCopilotMode
+      recentTranscript: string[]
+    }
+  | {
+      kind: 'exportMeetingNotes'
+      format: 'notes' | 'markdown'
+      title: string
+      mode: MeetingCopilotMode
+      summary: string
+      keyTakeaways: string[]
+      actionItems: MeetingActionItem[]
+      quickAnswers: MeetingQuickAnswer[]
+      transcript: MeetingTranscriptEntry[]
+    }
+  | { kind: 'startShadowMode'; surface?: 'browser' | 'mac'; targetLabel?: string }
+  | { kind: 'pauseShadowMode' }
+  | { kind: 'resumeShadowMode' }
+  | { kind: 'finishShadowMode' }
+  | { kind: 'discardShadowMode' }
+  | { kind: 'getShadowState' }
+  | { kind: 'recordShadowDemoEvent'; event: RecordedEvent }
+  | {
+      kind: 'saveShadowWorkflow'
+      name: string
+      description?: string
+      timeline: ShadowTimelineStep[]
+      surface?: 'browser' | 'mac'
+      targetUrl?: string
+    }
 
 export type ResponseMap = {
   reviewBackup:BackupList
@@ -314,7 +391,273 @@ export type ResponseMap = {
     models: Array<{ name: string; sizeMb: number; visionCapable: boolean }>
     error?: string
   }
+  startRegionSnip: { ok: boolean; captureId?: string; error?: string }
+  getPendingSnipCapture: SnipCapturePayload | null
+  submitRegionSnip: SnipCardState
+  cancelRegionSnip: { ok: boolean }
+  analyzeSnipRegion: SnipAnalysisResult
+  followUpSnip: SnipAnalysisResult
+  getSnipCardState: SnipCardState
+  closeSnipCard: { ok: boolean }
+  copySnipText: { ok: boolean }
+  saveSnipToNotes: { ok: boolean; message?: string }
+  summarizeMeetingTranscript: {
+    summary: string
+    keyTakeaways: string[]
+    actionItems: MeetingActionItem[]
+    model: string
+    latencyMs: number
+  }
+  answerMeetingQuestion: MeetingQuickAnswer
+  exportMeetingNotes: {
+    exported: boolean
+    format: 'notes' | 'markdown'
+    message: string
+    filePath?: string
+    markdown: string
+  }
+  startShadowMode: ShadowSessionState
+  pauseShadowMode: ShadowSessionState
+  resumeShadowMode: ShadowSessionState
+  finishShadowMode: ShadowSessionState
+  discardShadowMode: ShadowSessionState
+  getShadowState: ShadowSessionState
+  recordShadowDemoEvent: ShadowSessionState
+  saveShadowWorkflow: WorkflowDefinition
 }
+
+export const SNIP_IMAGE_DATA_URL_MAX_LENGTH = 4_000_000
+
+export const SNIP_IMAGE_DATA_URL_REGEX =
+  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/
+
+export const snipModeSchema = z.enum(['fast', 'research'])
+
+export const snipRectSchema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().finite().min(0),
+  height: z.number().finite().min(0),
+})
+
+export const snipImageDataUrlSchema = z
+  .string()
+  .min(24)
+  .max(SNIP_IMAGE_DATA_URL_MAX_LENGTH)
+  .regex(SNIP_IMAGE_DATA_URL_REGEX, 'Expected a base64 PNG, JPEG, or WebP data URL')
+
+export const snipRequestSchemas = [
+  z.object({
+    kind: z.literal('startRegionSnip'),
+    mode: snipModeSchema.optional(),
+    question: z.string().trim().max(1000).optional(),
+  }),
+  z.object({
+    kind: z.literal('getPendingSnipCapture'),
+  }),
+  z.object({
+    kind: z.literal('submitRegionSnip'),
+    captureId: z.string().trim().min(1).max(128),
+    rect: snipRectSchema,
+    croppedImage: snipImageDataUrlSchema,
+    mode: snipModeSchema.optional(),
+    question: z.string().trim().max(1000).optional(),
+  }),
+  z.object({
+    kind: z.literal('cancelRegionSnip'),
+  }),
+  z.object({
+    kind: z.literal('analyzeSnipRegion'),
+    croppedImage: snipImageDataUrlSchema,
+    mode: snipModeSchema.optional(),
+    question: z.string().trim().max(1000).optional(),
+  }),
+  z.object({
+    kind: z.literal('followUpSnip'),
+    croppedImage: snipImageDataUrlSchema,
+    question: z.string().trim().min(1).max(1000),
+    previousAnswer: z.string().max(4000).optional(),
+    mode: snipModeSchema.optional(),
+  }),
+  z.object({
+    kind: z.literal('getSnipCardState'),
+  }),
+  z.object({
+    kind: z.literal('closeSnipCard'),
+  }),
+  z.object({
+    kind: z.literal('copySnipText'),
+    text: z.string().min(1).max(20000),
+  }),
+  z.object({
+    kind: z.literal('saveSnipToNotes'),
+    title: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(20000),
+  }),
+] as const
+
+export const snipRequestSchema = z.discriminatedUnion('kind', snipRequestSchemas)
+
+export const meetingCopilotModeSchema = z.enum(['meeting', 'study', 'interview'])
+
+export const meetingTranscriptItemSchema = z.object({
+  text: z.string().trim().min(1).max(4000),
+  timestamp: z.number().finite().nonnegative(),
+})
+
+export const meetingTranscriptEntrySchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  text: z.string().trim().min(1).max(4000),
+  timestamp: z.number().finite().nonnegative(),
+  isQuestion: z.boolean(),
+})
+
+export const meetingActionItemSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  text: z.string().trim().min(1).max(1000),
+  owner: z.string().trim().min(1).max(120).optional(),
+  dueHint: z.string().trim().min(1).max(120).optional(),
+  done: z.boolean().optional(),
+})
+
+export const meetingQuickAnswerSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  question: z.string().trim().min(1).max(2000),
+  answer: z.string().trim().min(1).max(8000),
+  keyPoints: z.array(z.string().trim().min(1).max(500)).max(8),
+  model: z.string().trim().min(1).max(120),
+  latencyMs: z.number().finite().nonnegative(),
+  timestamp: z.number().finite().nonnegative(),
+})
+
+export const meetingRequestSchemas = [
+  z.object({
+    kind: z.literal('summarizeMeetingTranscript'),
+    title: z.string().trim().min(1).max(200),
+    mode: meetingCopilotModeSchema,
+    transcript: z.array(meetingTranscriptItemSchema).max(500),
+    existingTakeaways: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
+    existingActions: z.array(z.string().trim().min(1).max(500)).max(40).optional(),
+  }),
+  z.object({
+    kind: z.literal('answerMeetingQuestion'),
+    question: z.string().trim().min(1).max(2000),
+    mode: meetingCopilotModeSchema,
+    recentTranscript: z.array(z.string().trim().min(1).max(4000)).max(50),
+  }),
+  z.object({
+    kind: z.literal('exportMeetingNotes'),
+    format: z.enum(['notes', 'markdown']),
+    title: z.string().trim().min(1).max(200),
+    mode: meetingCopilotModeSchema,
+    summary: z.string().max(10000),
+    keyTakeaways: z.array(z.string().trim().min(1).max(500)).max(30),
+    actionItems: z.array(meetingActionItemSchema).max(100),
+    quickAnswers: z.array(meetingQuickAnswerSchema).max(50),
+    transcript: z.array(meetingTranscriptEntrySchema).max(2000),
+  }),
+] as const
+
+export const meetingRequestSchema = z.discriminatedUnion('kind', meetingRequestSchemas)
+
+export const shadowSurfaceSchema = z.enum(['browser', 'mac'])
+
+export const shadowRecordedEventSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  timestamp: z.number().finite().nonnegative(),
+  surface: z.enum(['browser', 'mac', 'folder']),
+  kind: z.enum([
+    'click',
+    'doubleClick',
+    'type',
+    'scroll',
+    'navigate',
+    'open_app',
+    'browser_tab',
+    'browser_search',
+  ]),
+  targetLabel: z.string().max(300).optional(),
+  selector: z.string().max(300).optional(),
+  role: z.string().max(120).optional(),
+  value: z.string().max(2000).optional(),
+  url: z.string().max(1000).optional(),
+  windowTitle: z.string().max(300).optional(),
+  appName: z.string().max(200).optional(),
+  site: z.string().max(200).optional(),
+})
+
+export const shadowTimelineStepSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  eventId: z.string().trim().min(1).max(128),
+  order: z.number().int().min(0).max(500),
+  label: z.string().trim().min(1).max(200),
+  detail: z.string().max(1000),
+  actionKind: z.enum([
+    'click',
+    'doubleClick',
+    'type',
+    'scroll',
+    'navigate',
+    'open_app',
+    'browser_tab',
+    'browser_search',
+  ]),
+  surface: shadowSurfaceSchema,
+  selector: z.string().max(300).optional(),
+  targetLabel: z.string().max(300).optional(),
+  value: z.string().max(2000).optional(),
+  url: z.string().max(1000).optional(),
+  appName: z.string().max(200).optional(),
+  site: z.string().max(200).optional(),
+  variableHint: z.string().max(64).optional(),
+  requiresApproval: z.boolean(),
+  included: z.boolean(),
+  timestamp: z.number().finite().nonnegative(),
+})
+
+export const shadowRequestSchemas = [
+  z.object({
+    kind: z.literal('startShadowMode'),
+    surface: shadowSurfaceSchema.optional(),
+    targetLabel: z.string().trim().min(1).max(200).optional(),
+  }),
+  z.object({
+    kind: z.literal('pauseShadowMode'),
+  }),
+  z.object({
+    kind: z.literal('resumeShadowMode'),
+  }),
+  z.object({
+    kind: z.literal('finishShadowMode'),
+  }),
+  z.object({
+    kind: z.literal('discardShadowMode'),
+  }),
+  z.object({
+    kind: z.literal('getShadowState'),
+  }),
+  z.object({
+    kind: z.literal('recordShadowDemoEvent'),
+    event: shadowRecordedEventSchema,
+  }),
+  z.object({
+    kind: z.literal('saveShadowWorkflow'),
+    name: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(1000).optional(),
+    timeline: z.array(shadowTimelineStepSchema).min(1).max(100),
+    surface: shadowSurfaceSchema.optional(),
+    targetUrl: z
+      .string()
+      .max(500)
+      .refine(
+        (val) => val === '' || /^https?:\/\//i.test(val),
+        'targetUrl must be empty or an http(s) URL',
+      )
+      .optional(),
+  }),
+] as const
+
+export const shadowRequestSchema = z.discriminatedUnion('kind', shadowRequestSchemas)
 
 export interface Bridge {
   call: (req: Request) => Promise<unknown>

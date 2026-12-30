@@ -9,6 +9,7 @@ import {
   mergePrivacySettings,
 } from '../core/privacyMode'
 import { suggestSkillsForApp } from '../core/skills'
+import { ShadowSessionManager, compileShadowTimelineToWorkflow } from '../core/shadowMode'
 import type {
   AuditEntry,
   BrowserTabInfo,
@@ -19,6 +20,10 @@ import type {
   DisplayInfo,
   ExecutionPlan,
   FrontmostAppInfo,
+  MeetingActionItem,
+  MeetingCopilotMode,
+  MeetingQuickAnswer,
+  MeetingTranscriptEntry,
   MemoryItem,
   OrchestratorEvent,
   OrchestratorResult,
@@ -30,6 +35,12 @@ import type {
   PrivacyStatePayload,
   RecordedEvent,
   ScreenAnalysis,
+  ShadowSessionState,
+  SnipAnalysisResult,
+  SnipCapturePayload,
+  SnipCardState,
+  SnipCategory,
+  SnipMode,
   SystemHealthSnapshot,
   SystemPermissions,
   UpdateCheckResult,
@@ -154,6 +165,7 @@ function buildPreviewPrivacyState(): PrivacyStatePayload {
 }
 
 const PREVIEW_STARTED_AT = Date.now()
+const previewShadowManager = new ShadowSessionManager()
 
 type PreviewConnectorDescriptor = Omit<ConnectorInfo, 'configured'>
 
@@ -2120,10 +2132,830 @@ export function isElectron(): boolean {
   return typeof window !== 'undefined' && typeof window.neura?.call === 'function'
 }
 
+export type InitialWindowKind = 'main' | 'snip-select' | 'snip-card'
+
 export function getInitialWindowMode(): 'dashboard' | 'overlay' {
   if (typeof window === 'undefined') return 'dashboard'
   const params = new URLSearchParams(window.location.search)
   return params.get('mode') === 'overlay' ? 'overlay' : 'dashboard'
+}
+
+export function getInitialWindowKind(): InitialWindowKind {
+  if (typeof window === 'undefined') return 'main'
+  const params = new URLSearchParams(window.location.search)
+  const kind = params.get('window')
+  if (kind === 'snip-select' || kind === 'snip-card') {
+    return kind
+  }
+  return 'main'
+}
+
+const FALLBACK_TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+let previewPendingCapture: SnipCapturePayload | null = null
+let previewSnipCardState: SnipCardState = {
+  status: 'idle',
+  croppedImage: null,
+  mode: 'research',
+  result: null,
+  error: null,
+  history: [],
+}
+
+function buildPreviewSnipSampleImage(width = 1280, height = 720): string {
+  if (typeof document === 'undefined') return FALLBACK_TINY_PNG
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return FALLBACK_TINY_PNG
+
+    const bg = ctx.createLinearGradient(0, 0, width, height)
+    bg.addColorStop(0, '#f6f7fb')
+    bg.addColorStop(1, '#e8ecf6')
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, width, height)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(48, 44, width - 96, 56)
+    ctx.strokeStyle = '#d5dceb'
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(48, 44, width - 96, 56)
+
+    ctx.fillStyle = '#4f46e5'
+    ctx.beginPath()
+    ctx.arc(82, 72, 10, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.fillStyle = '#0f172a'
+    ctx.font = 'bold 18px system-ui, -apple-system, sans-serif'
+    ctx.fillText('NEURA Quick Snip Preview Canvas (Drag over any card below)', 108, 78)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(48, 128, 570, 260)
+    ctx.strokeStyle = '#c7d2fe'
+    ctx.strokeRect(48, 128, 570, 260)
+    ctx.fillStyle = '#4338ca'
+    ctx.font = 'bold 14px system-ui, sans-serif'
+    ctx.fillText('SAMPLE QUESTION (MCQ)', 74, 162)
+    ctx.fillStyle = '#0f172a'
+    ctx.font = 'bold 19px system-ui, sans-serif'
+    ctx.fillText('Which HTTP status code indicates a resource was created?', 74, 200)
+    ctx.fillStyle = '#334155'
+    ctx.font = '16px system-ui, sans-serif'
+    ctx.fillText('A) 200 OK', 74, 242)
+    ctx.fillText('B) 201 Created', 74, 274)
+    ctx.fillText('C) 204 No Content', 74, 306)
+    ctx.fillText('D) 304 Not Modified', 74, 338)
+
+    ctx.fillStyle = '#0f172a'
+    ctx.fillRect(646, 128, width - 694, 260)
+    ctx.strokeStyle = '#334155'
+    ctx.strokeRect(646, 128, width - 694, 260)
+    ctx.fillStyle = '#38bdf8'
+    ctx.font = 'bold 14px monospace'
+    ctx.fillText('TYPESCRIPT ERROR SAMPLE', 672, 162)
+    ctx.fillStyle = '#f8fafc'
+    ctx.font = '15px monospace'
+    ctx.fillText('const total = items.reduce((acc, n) => acc + n.price)', 672, 206)
+    ctx.fillStyle = '#f87171'
+    ctx.fillText('TypeError: Reduce of empty array with no initial value', 672, 244)
+    ctx.fillStyle = '#94a3b8'
+    ctx.fillText('Hint: pass 0 as the initial accumulator value.', 672, 286)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(48, 416, width - 96, 246)
+    ctx.strokeStyle = '#d5dceb'
+    ctx.strokeRect(48, 416, width - 96, 246)
+    ctx.fillStyle = '#0369a1'
+    ctx.font = 'bold 14px system-ui, sans-serif'
+    ctx.fillText('MATH & LATENCY METRICS', 74, 452)
+    ctx.fillStyle = '#0f172a'
+    ctx.font = 'bold 20px system-ui, sans-serif'
+    ctx.fillText('Solve for x: 3x + 7 = 28', 74, 492)
+    ctx.fillStyle = '#475569'
+    ctx.font = '15px system-ui, sans-serif'
+    ctx.fillText(
+      'Tip: In Electron (npm run desktop) or with Live Video active, Quick Snip captures your real screen.',
+      74,
+      540,
+    )
+    ctx.fillStyle = '#64748b'
+    ctx.font = '14px monospace'
+    ctx.fillText('Shortcut: Cmd+Shift+A  |  Mode: Research + Cite / Ultra-Fast', 74, 584)
+
+    return canvas.toDataURL('image/png')
+  } catch {
+    return FALLBACK_TINY_PNG
+  }
+}
+
+function inferPreviewSnipCategory(question?: string): SnipCategory {
+  const q = (question ?? '').toLowerCase()
+  if (/\b(error|bug|stack|exception|typescript|code|fix|syntax)\b/.test(q)) return 'code_error'
+  if (/\b(solve|math|equation|integral|derivative|calculate|sum)\b/.test(q)) return 'math'
+  if (/\b(chart|graph|plot|trend|metric|table)\b/.test(q)) return 'chart_data'
+  if (/\b(mcq|option|choice|correct answer|quiz)\b/.test(q)) return 'mcq'
+  if (/\b(button|click|menu|setting|ui)\b/.test(q)) return 'ui_help'
+  return 'general'
+}
+
+function buildLocalPreviewSnipResult(params: {
+  croppedImage: string
+  mode: SnipMode
+  question?: string
+  previousAnswer?: string
+  latencyMs: number
+}): SnipAnalysisResult {
+  const cleanQuestion = params.question?.trim() || undefined
+  const category = inferPreviewSnipCategory(cleanQuestion)
+  const directAnswer = cleanQuestion
+    ? `Preview response for "${cleanQuestion}": Region captured cleanly in Web Preview.`
+    : 'Region captured cleanly in Web Preview (local fallback).'
+
+  return {
+    id: `snip-preview-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    category,
+    directAnswer,
+    confidence: 0.85,
+    explanation: params.previousAnswer
+      ? `Follow-up preview evaluated against your prior answer. Configure GEMINI_API_KEY in .env.local or run npm run desktop to enable live Gemini vision and web-grounded verification.`
+      : 'Local Web Preview fallback answered without calling Gemini because /api/neura/snip was unavailable or GEMINI_API_KEY is not configured. Add GEMINI_API_KEY to .env.local or launch npm run desktop for live vision + web citations.',
+    keyPoints: [
+      'Selected region was cropped in memory and never saved to disk.',
+      `Requested mode: ${params.mode === 'research' ? 'Research + Cite' : 'Ultra-Fast'}.`,
+      'Live Gemini answers run automatically when the dev server has GEMINI_API_KEY configured.',
+    ],
+    citations: [],
+    suggestedFollowUps: [
+      'Explain this step by step',
+      'Summarize the key takeaway',
+      'Check for common edge cases',
+    ],
+    model: 'web-preview-local',
+    latencyMs: Math.max(12, Math.round(params.latencyMs)),
+    grounded: false,
+    mode: params.mode,
+    question: cleanQuestion,
+    croppedImage: params.croppedImage,
+    capturedAt: Date.now(),
+  }
+}
+
+async function requestPreviewSnipAnalysis(params: {
+  croppedImage: string
+  mode: SnipMode
+  question?: string
+  previousAnswer?: string
+}): Promise<SnipAnalysisResult> {
+  const startedAt = Date.now()
+  const isHeadless = typeof navigator !== 'undefined' && Boolean(navigator.webdriver)
+  if (!isHeadless && typeof fetch === 'function') {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 18_000)
+    try {
+      const response = await fetch('/api/neura/snip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          croppedImage: params.croppedImage,
+          mode: params.mode,
+          question: params.question,
+          previousAnswer: params.previousAnswer,
+        }),
+        signal: controller.signal,
+      })
+      if (response.ok) {
+        const data = (await response.json().catch(() => null)) as SnipAnalysisResult | null
+        if (data && typeof data === 'object' && typeof data.directAnswer === 'string') {
+          return {
+            ...data,
+            croppedImage: data.croppedImage || params.croppedImage,
+          }
+        }
+      }
+    } catch {
+      // Fall back cleanly to local preview response when offline or unconfigured
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  return buildLocalPreviewSnipResult({
+    ...params,
+    latencyMs: Date.now() - startedAt,
+  })
+}
+
+const MEETING_MAX_TAKEAWAYS = 6
+const MEETING_MAX_ACTION_ITEMS = 12
+const MEETING_MAX_FILENAME_LENGTH = 64
+
+const MEETING_NON_OWNER_WORDS = new Set([
+  'we',
+  'they',
+  'it',
+  'this',
+  'that',
+  'these',
+  'those',
+  'there',
+  'here',
+  'then',
+  'also',
+  'next',
+  'today',
+  'tomorrow',
+  'tonight',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+  'action',
+  'todo',
+  'please',
+  'everyone',
+  'someone',
+  'anyone',
+  'nobody',
+  'nothing',
+  'something',
+  'team',
+  'note',
+  'maybe',
+  'probably',
+  'hopefully',
+  'basically',
+  'actually',
+  'just',
+  'only',
+  'still',
+  'already',
+  'later',
+  'soon',
+  'first',
+  'second',
+  'third',
+  'finally',
+])
+
+const MEETING_FILLER_PATTERNS = [
+  /^(?:hi|hello|hey|good morning|good afternoon|good evening)\b/i,
+  /^(?:can you hear me|am i audible|you are on mute|you're on mute)\b/i,
+  /^(?:thanks|thank you|sounds good|looks good|makes sense|got it|okay cool|all good|see you)\b/i,
+  /^(?:let's get started|lets get started|welcome everyone|thanks for joining)\b/i,
+]
+
+const MEETING_TAKEAWAY_SIGNAL_RE =
+  /\b(?:key takeaway|takeaway|important|decided|decision|agreed|conclusion|summary|main point|result|because|therefore|means that|goal is|bottleneck|root cause|tradeoff|trade-off|architecture|metric|benchmark|deadline|launch|ship|priority|confirmed|blocker|risk|solution|remember|note that|focus on|target is|switched to|migrated to)\b/i
+
+function shortMeetingHash(value: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0
+  }
+  return ((h1 ^ h2) >>> 0).toString(16).padStart(8, '0').slice(0, 8)
+}
+
+function stripMeetingDashes(value: string): string {
+  return value.replace(/\u2014/g, ' - ').replace(/\u2013/g, '-')
+}
+
+export function scrubTranscriptSecrets(text: string): string {
+  if (!text) return ''
+  let scrubbed = text
+  scrubbed = scrubbed.replace(
+    /\bBearer\s+[A-Za-z0-9._~+/=-]{7,}[A-Za-z0-9_~+/=-]/gi,
+    'Bearer [REDACTED_TOKEN]',
+  )
+  scrubbed = scrubbed.replace(/\bAIza[0-9A-Za-z_-]{12,}/g, '[REDACTED_API_KEY]')
+  scrubbed = scrubbed.replace(
+    /\bsk-(?:proj-|live-|test-|ant-)?[A-Za-z0-9_-]{12,}/g,
+    '[REDACTED_API_KEY]',
+  )
+  scrubbed = scrubbed.replace(
+    /\b(?:gh[pous]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})/g,
+    '[REDACTED_API_KEY]',
+  )
+  scrubbed = scrubbed.replace(
+    /\bdev:[A-Za-z0-9._|:-]{7,}[A-Za-z0-9_|:-]/g,
+    '[REDACTED_API_KEY]',
+  )
+  scrubbed = scrubbed.replace(
+    /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+    '[REDACTED_EMAIL]',
+  )
+  scrubbed = scrubbed.replace(
+    /(?<![A-Za-z0-9])[0-9a-fA-F]{32,64}(?![A-Za-z0-9])/g,
+    '[REDACTED_HEX_TOKEN]',
+  )
+  return scrubbed
+}
+
+function cleanMeetingProse(value: string): string {
+  return stripMeetingDashes(scrubTranscriptSecrets(value))
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function cleanMeetingInline(value: string): string {
+  return cleanMeetingProse(value).replace(/\s*\n+\s*/g, ' ').trim()
+}
+
+function normalizeMeetingDedupeKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(?:i will|i ll|we need to|we should|we will|let s|lets|you|please)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function capitalizeMeetingFirst(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+}
+
+function splitMeetingSentences(text: string): string[] {
+  return text
+    .replace(/\r\n/g, '\n')
+    .split(/(?:\n+|(?<=[.!?])\s+|;\s+)/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+}
+
+export function detectQuestionInUtterance(text: string): boolean {
+  const cleaned = text.replace(/\s+/g, ' ').trim()
+  if (cleaned.length < 3) return false
+  if (cleaned.includes('?')) return true
+
+  const withoutFillers = cleaned
+    .replace(
+      /^(?:(?:hey|hi|hello|um|uh|so|well|okay|ok|actually|wait|excuse me|quick question|please|sorry)\b[\s,:-]*)+/i,
+      '',
+    )
+    .trim()
+
+  if (!withoutFillers) {
+    return /^quick question\b/i.test(cleaned)
+  }
+
+  if (/^what\s+a\s+(?:great|good|nice|awesome|cool|wonderful)\b/i.test(withoutFillers)) {
+    return false
+  }
+
+  const questionStarter =
+    /^(?:what|what's|whats|how|how's|hows|why|when|where|where's|who|who's|which|can you|could you|would you|will you|do you|did you|does|is there|are there|is it|is this|should we|have you|explain|difference between|the difference between|tell me about|walk me through)\b/i
+
+  return questionStarter.test(withoutFillers)
+}
+
+function extractMeetingDueHint(text: string): string | undefined {
+  const patterns = [
+    /\b(by\s+(?:end\s+of\s+(?:day|the\s+day|week|the\s+week|month)|eod|eow|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next\s+week|next\s+month|\d{1,2}(?::\d{2})?\s*(?:am|pm)))\b/i,
+    /\b(before\s+(?:lunch|standup|the\s+demo|the\s+meeting|today|tomorrow|monday|tuesday|wednesday|thursday|friday|next\s+week))\b/i,
+    /\b(tomorrow|today|tonight|next\s+week|this\s+week|this\s+afternoon|end\s+of\s+day|eod|asap)\b/i,
+  ]
+  for (const pattern of patterns) {
+    const match = text.match(pattern)
+    if (match?.[1]) {
+      return match[1].replace(/\s+/g, ' ').trim()
+    }
+  }
+  return undefined
+}
+
+function extractMeetingNamedOwner(clause: string): { owner?: string; body: string } {
+  const firstPerson = clause.match(
+    /^(?:i\s+will|i'll|i\s+am\s+going\s+to|i'm\s+going\s+to|i\s+need\s+to)\s+(.+)$/i,
+  )
+  if (firstPerson?.[1]) {
+    return { owner: 'You', body: firstPerson[1].trim() }
+  }
+
+  const named = clause.match(
+    /^([A-Z][a-z]{1,20})\s+(?:will|needs?\s+to|should|is\s+going\s+to|to)\s+([a-z].+)$/,
+  )
+  if (named?.[1] && named?.[2]) {
+    const candidate = named[1]
+    if (!MEETING_NON_OWNER_WORDS.has(candidate.toLowerCase())) {
+      return { owner: candidate, body: named[2].trim() }
+    }
+  }
+
+  return { body: clause.trim() }
+}
+
+function parseMeetingActionClause(rawClause: string): Omit<MeetingActionItem, 'id'> | null {
+  const clause = cleanMeetingInline(rawClause).replace(/[.!?\s]+$/, '').trim()
+  if (clause.length < 8) return null
+
+  const explicitMarker = clause.match(
+    /^(?:action\s*item|todo|to-do|next\s*step)\s*[:\-]\s*(.+)$/i,
+  )
+  if (explicitMarker?.[1]) {
+    const inner = explicitMarker[1].trim()
+    const { owner, body } = extractMeetingNamedOwner(inner)
+    const dueHint = extractMeetingDueHint(inner)
+    const text = capitalizeMeetingFirst(body || inner)
+    if (text.length < 5) return null
+    return {
+      text,
+      ...(owner ? { owner } : {}),
+      ...(dueHint ? { dueHint } : {}),
+      done: false,
+    }
+  }
+
+  if (rawClause.includes('?') || detectQuestionInUtterance(clause)) {
+    return null
+  }
+
+  const firstPerson = clause.match(
+    /\b(?:i\s+will|i'll|i\s+am\s+going\s+to|i'm\s+going\s+to|i\s+need\s+to)\s+(.+)$/i,
+  )
+  if (firstPerson?.[1]) {
+    const body = firstPerson[1].trim()
+    if (body.length >= 6) {
+      const dueHint = extractMeetingDueHint(body)
+      return {
+        text: capitalizeMeetingFirst(body),
+        owner: 'You',
+        ...(dueHint ? { dueHint } : {}),
+        done: false,
+      }
+    }
+  }
+
+  const namedCommitment = clause.match(
+    /\b([A-Z][a-z]{1,20})\s+(?:will|needs?\s+to|should|is\s+going\s+to)\s+([a-z].{5,})$/,
+  )
+  if (namedCommitment?.[1] && namedCommitment?.[2]) {
+    const candidateOwner = namedCommitment[1]
+    if (!MEETING_NON_OWNER_WORDS.has(candidateOwner.toLowerCase())) {
+      const body = namedCommitment[2].trim()
+      const dueHint = extractMeetingDueHint(body)
+      return {
+        text: capitalizeMeetingFirst(body),
+        owner: candidateOwner,
+        ...(dueHint ? { dueHint } : {}),
+        done: false,
+      }
+    }
+  }
+
+  const teamPhrase = clause.match(
+    /\b(?:we\s+need\s+to|we\s+should|we\s+must|we\s+have\s+to|we\s+will|we'll|let's|lets|remember\s+to|don't\s+forget\s+to|make\s+sure\s+to)\s+(.+)$/i,
+  )
+  if (teamPhrase?.[1]) {
+    const body = teamPhrase[1].trim()
+    if (body.length >= 6) {
+      const dueHint = extractMeetingDueHint(body)
+      return {
+        text: capitalizeMeetingFirst(body),
+        ...(dueHint ? { dueHint } : {}),
+        done: false,
+      }
+    }
+  }
+
+  const followUpPhrase = clause.match(/\b(follow\s+up(?:\s+(?:with|on))?\s+.+)$/i)
+  if (followUpPhrase?.[1]) {
+    const body = followUpPhrase[1].trim()
+    if (body.length >= 8) {
+      const dueHint = extractMeetingDueHint(body)
+      return {
+        text: capitalizeMeetingFirst(body),
+        ...(dueHint ? { dueHint } : {}),
+        done: false,
+      }
+    }
+  }
+
+  const imperativeVerb = clause.match(
+    /^(?:please\s+)?((?:send|share|schedule|review|fix|deploy|update|prepare|create|write|draft|test|check|book|merge|publish)\s+.+)$/i,
+  )
+  if (imperativeVerb?.[1]) {
+    const body = imperativeVerb[1].trim()
+    if (body.length >= 8) {
+      const dueHint = extractMeetingDueHint(body)
+      return {
+        text: capitalizeMeetingFirst(body),
+        ...(dueHint ? { dueHint } : {}),
+        done: false,
+      }
+    }
+  }
+
+  return null
+}
+
+export function extractActionItemsHeuristic(
+  transcript: Array<{ text: string; timestamp: number }>,
+): MeetingActionItem[] {
+  const byKey = new Map<string, MeetingActionItem>()
+
+  for (const entry of transcript) {
+    const scrubbed = scrubTranscriptSecrets(entry.text)
+    const sentences = splitMeetingSentences(scrubbed)
+    for (const sentence of sentences) {
+      const parsed = parseMeetingActionClause(sentence)
+      if (!parsed) continue
+      const key = normalizeMeetingDedupeKey(parsed.text)
+      if (!key || key.length < 5) continue
+
+      const existing = byKey.get(key)
+      if (existing) {
+        if (!existing.owner && parsed.owner) existing.owner = parsed.owner
+        if (!existing.dueHint && parsed.dueHint) existing.dueHint = parsed.dueHint
+        continue
+      }
+
+      byKey.set(key, {
+        id: `action-${shortMeetingHash(key)}`,
+        ...parsed,
+      })
+
+      if (byKey.size >= MEETING_MAX_ACTION_ITEMS) {
+        return Array.from(byKey.values())
+      }
+    }
+  }
+
+  return Array.from(byKey.values())
+}
+
+export function extractTakeawaysHeuristic(
+  transcript: Array<{ text: string; timestamp: number }>,
+): string[] {
+  type ScoredSentence = {
+    text: string
+    key: string
+    score: number
+    order: number
+  }
+
+  const candidates: ScoredSentence[] = []
+  const seenKeys = new Set<string>()
+  let order = 0
+
+  for (const entry of transcript) {
+    const cleaned = cleanMeetingProse(entry.text)
+    const sentences = splitMeetingSentences(cleaned)
+    for (const sentence of sentences) {
+      const compact = sentence.replace(/\s+/g, ' ').trim()
+      if (compact.length < 18) continue
+      if (compact.split(/\s+/).length < 4) continue
+      if (MEETING_FILLER_PATTERNS.some((pattern) => pattern.test(compact))) continue
+
+      const truncated =
+        compact.length > 200 ? `${compact.slice(0, 197).trimEnd()}...` : compact
+      const key = normalizeMeetingDedupeKey(truncated)
+      if (!key || seenKeys.has(key)) continue
+      seenKeys.add(key)
+
+      let score = 1
+      if (MEETING_TAKEAWAY_SIGNAL_RE.test(truncated)) score += 3
+      if (/\d+(?:\.\d+)?%|\b\d+(?:ms|s|x|k|m)\b|\bv\d+/i.test(truncated)) score += 1
+      if (truncated.length >= 30 && truncated.length <= 180) score += 1
+      if (!detectQuestionInUtterance(truncated)) score += 1
+
+      candidates.push({
+        text: capitalizeMeetingFirst(truncated),
+        key,
+        score,
+        order,
+      })
+      order += 1
+    }
+  }
+
+  return candidates
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .slice(0, MEETING_MAX_TAKEAWAYS)
+    .sort((a, b) => a.order - b.order)
+    .map((item) => item.text)
+}
+
+function formatMeetingModeLabel(mode: MeetingCopilotMode): string {
+  if (mode === 'study') return 'Study'
+  if (mode === 'interview') return 'Interview'
+  return 'Meeting'
+}
+
+function formatMeetingUtcDateTime(timestamp: number): string {
+  const safeTs = Number.isFinite(timestamp) && timestamp >= 0 ? timestamp : Date.now()
+  const date = new Date(safeTs)
+  const year = date.getUTCFullYear()
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(date.getUTCDate()).padStart(2, '0')
+  const hours = String(date.getUTCHours()).padStart(2, '0')
+  const minutes = String(date.getUTCMinutes()).padStart(2, '0')
+  return `${year}-${month}-${day} ${hours}:${minutes} UTC`
+}
+
+function formatMeetingTimestampHms(timestamp: number): string {
+  const safeTs = Number.isFinite(timestamp) && timestamp >= 0 ? timestamp : 0
+  const date = new Date(safeTs)
+  const hours = String(date.getUTCHours()).padStart(2, '0')
+  const minutes = String(date.getUTCMinutes()).padStart(2, '0')
+  const seconds = String(date.getUTCSeconds()).padStart(2, '0')
+  return `[${hours}:${minutes}:${seconds}]`
+}
+
+export function sanitizeMeetingFilename(title: string): string {
+  const normalized = title
+    .replace(/\0/g, '')
+    .replace(/\.\./g, ' ')
+    .replace(/[\\/]+/g, ' ')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  const truncated = normalized.slice(0, MEETING_MAX_FILENAME_LENGTH).replace(/-+$/g, '')
+  return truncated || 'meeting-notes'
+}
+
+export function formatMeetingMarkdown(input: {
+  title: string
+  mode: MeetingCopilotMode
+  summary: string
+  keyTakeaways: string[]
+  actionItems: MeetingActionItem[]
+  quickAnswers: MeetingQuickAnswer[]
+  transcript: MeetingTranscriptEntry[]
+  generatedAt?: number
+}): string {
+  const safeTitle = cleanMeetingInline(input.title || 'Untitled Session') || 'Untitled Session'
+  const safeSummary = cleanMeetingProse(input.summary || '')
+  const safeTakeaways = input.keyTakeaways.map(cleanMeetingInline).filter(Boolean)
+  const dateLabel = formatMeetingUtcDateTime(input.generatedAt ?? Date.now())
+
+  const lines: string[] = [
+    `# ${safeTitle}`,
+    '',
+    `- **Mode:** ${formatMeetingModeLabel(input.mode)}`,
+    `- **Date:** ${dateLabel}`,
+    '',
+    '## Summary',
+    '',
+    safeSummary || '_No summary generated yet._',
+    '',
+    '## Key Takeaways',
+    '',
+  ]
+
+  if (safeTakeaways.length > 0) {
+    for (const item of safeTakeaways) {
+      lines.push(`- ${item}`)
+    }
+  } else {
+    lines.push('_No key takeaways recorded._')
+  }
+
+  lines.push('', '## Action Items', '')
+
+  if (input.actionItems.length > 0) {
+    for (const action of input.actionItems) {
+      const box = action.done ? '[x]' : '[ ]'
+      const text = cleanMeetingInline(action.text)
+      if (!text) continue
+      const meta: string[] = []
+      if (action.owner?.trim()) meta.push(`Owner: ${cleanMeetingInline(action.owner)}`)
+      if (action.dueHint?.trim()) meta.push(`Due: ${cleanMeetingInline(action.dueHint)}`)
+      const metaSuffix = meta.length > 0 ? ` (${meta.join(', ')})` : ''
+      lines.push(`- ${box} ${text}${metaSuffix}`)
+    }
+  } else {
+    lines.push('_No action items identified._')
+  }
+
+  lines.push('', '## Quick Answers', '')
+
+  if (input.quickAnswers.length > 0) {
+    for (const qa of input.quickAnswers) {
+      const q = cleanMeetingInline(qa.question)
+      const a = cleanMeetingProse(qa.answer)
+      const points = qa.keyPoints.map(cleanMeetingInline).filter(Boolean)
+      lines.push(`### Q: ${q}`)
+      lines.push('')
+      lines.push(a)
+      if (points.length > 0) {
+        lines.push('')
+        for (const point of points) {
+          lines.push(`- ${point}`)
+        }
+      }
+      lines.push('')
+      lines.push(
+        `_Model: ${cleanMeetingInline(qa.model)} | Latency: ${Math.max(0, Math.round(qa.latencyMs))}ms_`,
+      )
+      lines.push('')
+    }
+  } else {
+    lines.push('_No quick answers recorded._', '')
+  }
+
+  lines.push('## Transcript', '')
+
+  if (input.transcript.length > 0) {
+    for (const entry of input.transcript) {
+      const text = cleanMeetingInline(entry.text)
+      if (!text) continue
+      lines.push(`- ${formatMeetingTimestampHms(entry.timestamp)} ${text}`)
+    }
+  } else {
+    lines.push('_No transcript entries recorded._')
+  }
+
+  return stripMeetingDashes(lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()) + '\n'
+}
+
+function buildLocalPreviewMeetingAnswer(params: {
+  question: string
+  mode: MeetingCopilotMode
+  recentTranscript: string[]
+  latencyMs: number
+}): MeetingQuickAnswer {
+  const question = cleanMeetingInline(params.question)
+  const lowerQ = question.toLowerCase()
+  const finishedAt = Date.now()
+  const keywords = new Set(
+    lowerQ
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((word) => word.length >= 4),
+  )
+
+  const matchedContext = params.recentTranscript
+    .map((line) => cleanMeetingInline(line))
+    .filter(Boolean)
+    .map((line, idx) => {
+      const lowerLine = line.toLowerCase()
+      let hits = 0
+      for (const word of keywords) {
+        if (lowerLine.includes(word)) hits += 1
+      }
+      return { line, hits, idx }
+    })
+    .sort((a, b) => b.hits - a.hits || b.idx - a.idx)
+    .slice(0, 2)
+    .map((item) => item.line)
+
+  if (lowerQ.includes('clean share') && lowerQ.includes('setcontentprotection')) {
+    return {
+      id: `qa-${shortMeetingHash(`${question}:${finishedAt}`)}`,
+      question,
+      answer:
+        'Clean Share uses macOS ScreenCaptureKit content filtering to stream a dedicated display window with NEURA apps excluded, while setContentProtection is a best-effort OS window flag (NSWindowSharingNone) that full-display capture APIs on modern macOS can still bypass.',
+      keyPoints: [
+        'Clean Share streams a shareable "NEURA - Clean Share" window filtered via ScreenCaptureKit.',
+        'setContentProtection marks individual Electron windows but is best-effort for whole-screen shares.',
+        'Pair Clean Share with Meeting Copilot for verified window exclusion during Zoom, Meet, or OBS calls.',
+      ],
+      model: 'local-preview',
+      latencyMs: Math.max(8, Math.round(params.latencyMs)),
+      timestamp: finishedAt,
+    }
+  }
+
+  const modeTalkingPoint =
+    params.mode === 'study'
+      ? 'Start with the core definition, explain the underlying mechanism, and anchor it with one concrete example.'
+      : params.mode === 'interview'
+        ? 'Frame your answer with Context, Tradeoffs, Concrete Decision, and Measurable Outcome.'
+        : 'Lead with the direct recommendation, cite one key supporting fact, and confirm the next step and owner.'
+
+  const keyPoints = [
+    modeTalkingPoint,
+    ...matchedContext.map((line) => `Context from session: ${line}`),
+    'Configure GEMINI_API_KEY in .env.local or Settings for live Gemini-generated answers.',
+  ].slice(0, 4)
+
+  return {
+    id: `qa-${shortMeetingHash(`${question}:${finishedAt}`)}`,
+    question,
+    answer: cleanMeetingProse(
+      `Structured ${formatMeetingModeLabel(params.mode).toLowerCase()} talking points for "${question}". Lead with a clear one-sentence takeaway, then walk through the supporting points below.`,
+    ),
+    keyPoints,
+    model: 'local-preview',
+    latencyMs: Math.max(8, Math.round(params.latencyMs)),
+    timestamp: finishedAt,
+  }
 }
 
 async function handlePreviewRequest(req: Request): Promise<unknown> {
@@ -2602,6 +3434,8 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
           : 'Stopped active session.'
       emitPreviewUpdate({ phase: 'stopped', message })
       if (req.kind === 'emergencyStop') {
+        const resetShadow: ShadowSessionState = previewShadowManager.discard()
+        emitPreviewEvent({ channel: 'shadow_state', payload: resetShadow })
         emitPreviewEvent({ channel: 'emergency', message })
       }
       return { ok: true }
@@ -3300,6 +4134,474 @@ async function handlePreviewRequest(req: Request): Promise<unknown> {
         error:
           'Local Ollama discovery runs in the Electron desktop app (start Ollama locally on port 11434).',
       }
+
+    case 'startRegionSnip': {
+      let imageDataUrl = ''
+      let displayLabel = 'Web Preview Sample Canvas'
+      let width = 1280
+      let height = 720
+
+      if (getLiveScreenState().active) {
+        const liveFrame = await grabLiveFrame(0)
+        if (liveFrame?.image) {
+          imageDataUrl = liveFrame.image
+          displayLabel = liveFrame.sourceName || 'Live Screen Stream'
+          width = liveFrame.width || width
+          height = liveFrame.height || height
+        }
+      }
+
+      if (!imageDataUrl) {
+        imageDataUrl = buildPreviewSnipSampleImage(width, height)
+      }
+
+      const capture: SnipCapturePayload = {
+        captureId: `snip-cap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        displayId: 'display-primary',
+        displayLabel,
+        bounds: { x: 0, y: 0, width, height },
+        scaleFactor: (typeof window !== 'undefined' && window.devicePixelRatio) || 2,
+        imageDataUrl,
+        capturedAt: Date.now(),
+      }
+      previewPendingCapture = capture
+      return {
+        ok: true,
+        started: true,
+        captureId: capture.captureId,
+        capture,
+      }
+    }
+
+    case 'getPendingSnipCapture':
+      return previewPendingCapture
+
+    case 'cancelRegionSnip':
+      previewPendingCapture = null
+      return { ok: true, cancelled: true }
+
+    case 'submitRegionSnip': {
+      previewPendingCapture = null
+      const mode: SnipMode = req.mode ?? 'research'
+      previewSnipCardState = {
+        status: 'analyzing',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result: null,
+        error: null,
+        history: [],
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+
+      const result = await requestPreviewSnipAnalysis({
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+      })
+
+      previewSnipCardState = {
+        status: 'ready',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result,
+        error: null,
+        history: [],
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+      appendPreviewAuditEntry({
+        category: 'vision',
+        title: 'Quick Snip Analyzed',
+        summary: result.directAnswer.slice(0, 140),
+        status: 'completed',
+        durationMs: result.latencyMs,
+      })
+      return previewSnipCardState
+    }
+
+    case 'analyzeSnipRegion': {
+      const mode: SnipMode = req.mode ?? 'research'
+      const existingHistory = previewSnipCardState.history
+      previewSnipCardState = {
+        status: 'analyzing',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result: previewSnipCardState.result,
+        error: null,
+        history: existingHistory,
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+
+      const result = await requestPreviewSnipAnalysis({
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+      })
+
+      previewSnipCardState = {
+        status: 'ready',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result,
+        error: null,
+        history: existingHistory,
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+      return result
+    }
+
+    case 'followUpSnip': {
+      const mode: SnipMode = req.mode ?? previewSnipCardState.mode ?? 'research'
+      const prevResult = previewSnipCardState.result
+      const prevHistory = previewSnipCardState.history
+      const nextHistory =
+        prevResult && !prevHistory.some((item) => item.result.id === prevResult.id)
+          ? [...prevHistory, { question: prevResult.question || 'Initial Snip', result: prevResult }]
+          : [...prevHistory]
+
+      previewSnipCardState = {
+        status: 'analyzing',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result: prevResult,
+        error: null,
+        history: nextHistory,
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+
+      const result = await requestPreviewSnipAnalysis({
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        previousAnswer: req.previousAnswer || prevResult?.directAnswer,
+      })
+
+      previewSnipCardState = {
+        status: 'ready',
+        croppedImage: req.croppedImage,
+        mode,
+        question: req.question,
+        result,
+        error: null,
+        history: [...nextHistory, { question: req.question, result }],
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+      return result
+    }
+
+    case 'getSnipCardState':
+      return previewSnipCardState
+
+    case 'closeSnipCard':
+      previewSnipCardState = {
+        status: 'idle',
+        croppedImage: null,
+        mode: 'research',
+        result: null,
+        error: null,
+        history: [],
+      }
+      emitPreviewEvent({ channel: 'snip_state', payload: previewSnipCardState })
+      return { ok: true }
+
+    case 'copySnipText': {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(req.text)
+        }
+      } catch {
+        // Ignore clipboard permission errors in restricted preview contexts
+      }
+      return { ok: true }
+    }
+
+    case 'saveSnipToNotes': {
+      appendPreviewAuditEntry({
+        category: 'vision',
+        title: `Saved Snip Note: ${req.title.slice(0, 64)}`,
+        summary: req.body.slice(0, 140),
+        status: 'completed',
+      })
+      return {
+        ok: true,
+        message: 'Saved snip to Notes (Web Preview). Launch npm run desktop to save directly to macOS Notes.',
+      }
+    }
+
+    case 'summarizeMeetingTranscript': {
+      const startedAt = Date.now()
+      const scrubbedTranscript = req.transcript
+        .map((entry) => ({
+          text: cleanMeetingInline(entry.text),
+          timestamp: entry.timestamp,
+        }))
+        .filter((entry) => entry.text.length > 0)
+
+      const isHeadless = typeof navigator !== 'undefined' && Boolean(navigator.webdriver)
+      if (!isHeadless && typeof fetch === 'function' && scrubbedTranscript.length > 0) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 18_000)
+        try {
+          const response = await fetch('/api/neura/meeting-summarize', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: req.title,
+              mode: req.mode,
+              transcript: scrubbedTranscript,
+              existingTakeaways: req.existingTakeaways,
+              existingActions: req.existingActions,
+            }),
+            signal: controller.signal,
+          })
+          if (response.ok) {
+            const data = (await response.json().catch(() => null)) as
+              | ResponseMap['summarizeMeetingTranscript']
+              | null
+            if (
+              data &&
+              typeof data === 'object' &&
+              typeof data.summary === 'string' &&
+              Array.isArray(data.keyTakeaways) &&
+              Array.isArray(data.actionItems)
+            ) {
+              return data
+            }
+          }
+        } catch {
+          // Fall back cleanly to local heuristics when dev API is unavailable
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+
+      const freshTakeaways = extractTakeawaysHeuristic(scrubbedTranscript)
+      const mergedTakeaways: string[] = []
+      const seenKeys = new Set<string>()
+      for (const item of [...freshTakeaways, ...(req.existingTakeaways ?? [])]) {
+        const cleaned = cleanMeetingInline(item)
+        const key = normalizeMeetingDedupeKey(cleaned)
+        if (!cleaned || !key || seenKeys.has(key)) continue
+        seenKeys.add(key)
+        mergedTakeaways.push(cleaned)
+        if (mergedTakeaways.length >= MEETING_MAX_TAKEAWAYS) break
+      }
+
+      const actionItems = extractActionItemsHeuristic(scrubbedTranscript)
+      const safeTitle = cleanMeetingInline(req.title || 'Live Session')
+      const summary =
+        scrubbedTranscript.length === 0
+          ? `No transcript captured yet for ${safeTitle}.`
+          : mergedTakeaways.length > 0
+            ? `${formatMeetingModeLabel(req.mode)} summary for ${safeTitle}: ${mergedTakeaways.slice(0, 2).join(' ')}`
+            : `Captured ${scrubbedTranscript.length} transcript notes in ${safeTitle}.`
+
+      return {
+        summary: cleanMeetingProse(summary),
+        keyTakeaways: mergedTakeaways,
+        actionItems,
+        model: 'local-heuristic',
+        latencyMs: Math.max(1, Date.now() - startedAt),
+      }
+    }
+
+    case 'answerMeetingQuestion': {
+      const startedAt = Date.now()
+      const cleanQuestion = cleanMeetingInline(req.question)
+      const cleanTranscript = req.recentTranscript
+        .map((line) => cleanMeetingInline(line))
+        .filter(Boolean)
+        .slice(-20)
+
+      const isHeadless = typeof navigator !== 'undefined' && Boolean(navigator.webdriver)
+      if (!isHeadless && typeof fetch === 'function') {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 18_000)
+        try {
+          const response = await fetch('/api/neura/meeting-answer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              question: cleanQuestion,
+              mode: req.mode,
+              recentTranscript: cleanTranscript,
+            }),
+            signal: controller.signal,
+          })
+          if (response.ok) {
+            const data = (await response.json().catch(() => null)) as MeetingQuickAnswer | null
+            if (data && typeof data === 'object' && typeof data.answer === 'string') {
+              return {
+                id: data.id || `qa-${shortMeetingHash(`${cleanQuestion}:${Date.now()}`)}`,
+                question: data.question || cleanQuestion,
+                answer: data.answer,
+                keyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : [],
+                model: data.model || 'gemini',
+                latencyMs:
+                  typeof data.latencyMs === 'number'
+                    ? data.latencyMs
+                    : Math.max(1, Date.now() - startedAt),
+                timestamp: typeof data.timestamp === 'number' ? data.timestamp : Date.now(),
+              }
+            }
+          }
+        } catch {
+          // Fall back cleanly to local preview talking points when dev API is unavailable
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+
+      return buildLocalPreviewMeetingAnswer({
+        question: cleanQuestion,
+        mode: req.mode,
+        recentTranscript: cleanTranscript,
+        latencyMs: Date.now() - startedAt,
+      })
+    }
+
+    case 'exportMeetingNotes': {
+      const markdown = formatMeetingMarkdown({
+        title: req.title,
+        mode: req.mode,
+        summary: req.summary,
+        keyTakeaways: req.keyTakeaways,
+        actionItems: req.actionItems,
+        quickAnswers: req.quickAnswers,
+        transcript: req.transcript,
+      })
+      const isHeadless = typeof navigator !== 'undefined' && Boolean(navigator.webdriver)
+
+      if (req.format === 'notes') {
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(markdown)
+          }
+        } catch {
+          // Ignore clipboard permission errors in restricted preview contexts
+        }
+        appendPreviewAuditEntry({
+          category: 'voice',
+          title: `Exported Meeting Notes: ${req.title.slice(0, 64)}`,
+          summary: 'Copied formatted meeting notes Markdown to clipboard (Web Preview).',
+          status: 'completed',
+        })
+        return {
+          exported: true,
+          format: 'notes' as const,
+          message:
+            'Copied formatted notes to clipboard (Web Preview). Launch npm run desktop to export directly to macOS Notes.',
+          markdown,
+        }
+      }
+
+      const filename = `${sanitizeMeetingFilename(req.title)}.md`
+      if (
+        !isHeadless &&
+        typeof document !== 'undefined' &&
+        typeof URL !== 'undefined' &&
+        typeof URL.createObjectURL === 'function'
+      ) {
+        try {
+          const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' })
+          const url = URL.createObjectURL(blob)
+          const anchor = document.createElement('a')
+          anchor.href = url
+          anchor.download = filename
+          document.body.appendChild(anchor)
+          anchor.click()
+          document.body.removeChild(anchor)
+          URL.revokeObjectURL(url)
+        } catch {
+          // Ignore DOM download issues in restricted preview environments
+        }
+      }
+
+      appendPreviewAuditEntry({
+        category: 'voice',
+        title: `Exported Markdown Notes: ${req.title.slice(0, 64)}`,
+        summary: `Prepared Markdown export (${filename}).`,
+        status: 'completed',
+      })
+      return {
+        exported: true,
+        format: 'markdown' as const,
+        message: isHeadless
+          ? `Prepared Markdown export (${filename}) in Web Preview.`
+          : `Downloaded ${filename} (Web Preview).`,
+        filePath: filename,
+        markdown,
+      }
+    }
+
+    case 'startShadowMode': {
+      const next = previewShadowManager.start({
+        surface: req.surface,
+        targetLabel: req.targetLabel,
+      })
+      emitPreviewEvent({ channel: 'shadow_state', payload: next })
+      return next
+    }
+
+    case 'pauseShadowMode': {
+      const next = previewShadowManager.pause()
+      emitPreviewEvent({ channel: 'shadow_state', payload: next })
+      return next
+    }
+
+    case 'resumeShadowMode': {
+      const next = previewShadowManager.resume()
+      emitPreviewEvent({ channel: 'shadow_state', payload: next })
+      return next
+    }
+
+    case 'finishShadowMode': {
+      const next = previewShadowManager.finish()
+      emitPreviewEvent({ channel: 'shadow_state', payload: next })
+      return next
+    }
+
+    case 'discardShadowMode': {
+      const next = previewShadowManager.discard()
+      emitPreviewEvent({ channel: 'shadow_state', payload: next })
+      return next
+    }
+
+    case 'getShadowState':
+      return previewShadowManager.getState()
+
+    case 'recordShadowDemoEvent': {
+      const next = previewShadowManager.observeEvent(req.event)
+      emitPreviewEvent({ channel: 'shadow_state', payload: next })
+      return next
+    }
+
+    case 'saveShadowWorkflow': {
+      const compiled = compileShadowTimelineToWorkflow({
+        name: req.name,
+        description: req.description,
+        timeline: req.timeline,
+        surface: req.surface,
+        targetUrl: req.targetUrl,
+      })
+      const list = [compiled, ...getPreviewWorkflows().filter((w) => w.id !== compiled.id)]
+      writeStorage(STORAGE_KEYS.workflows, list)
+      recordPreviewWorkflowVersion(compiled, 'Saved from NEURA Shadow Mode')
+      appendPreviewAuditEntry({
+        category: 'workflow',
+        title: `Saved Shadow Mode Workflow · ${compiled.name}`,
+        summary: `Saved ${compiled.steps.length}-step workflow from passive Shadow Mode observation.`,
+        status: 'completed',
+        surface: compiled.surface,
+      })
+      const resetState = previewShadowManager.discard()
+      emitPreviewEvent({ channel: 'shadow_state', payload: resetState })
+      return compiled
+    }
 
     case 'connect':
     case 'run':

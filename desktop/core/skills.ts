@@ -62,6 +62,15 @@ export const BUILTIN_SKILLS: SkillDefinition[] = [
     executionMode: 'plan',
     promptTemplate: 'Organize practice folder',
   },
+  {
+    id: 'skill-region-snip',
+    name: 'Quick Snip Region',
+    tagline: 'Select any box on screen for an instant researched answer',
+    category: 'vision',
+    apps: ['Brave Browser', 'Google Chrome', 'Safari', 'Preview', 'Visual Studio Code', 'Notes'],
+    executionMode: 'screen',
+    promptTemplate: 'Quick snip screen region and return a concise researched answer.',
+  },
 ]
 
 function cloneSkill(skill: SkillDefinition): SkillDefinition {
